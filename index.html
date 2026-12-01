@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<base target="_top">
+<script>window.onerror=function(msg,src,l,c){var p=document.createElement('pre');p.style.cssText='color:#b00;white-space:pre-wrap;position:fixed;top:0;left:0;right:0;z-index:999;background:#fff;padding:8px';p.textContent='Erro no app: '+msg+' (linha '+l+')';(document.body||document.documentElement).appendChild(p)};</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>Inventário 2026 · Biblioteca</title>
+<style>
+:root{
+  --bg:#f4f6f5; --card:#fff; --ink:#15201a; --muted:#5d6b63; --line:#dfe5e1;
+  --brand:#14532d; --brand2:#1f7a43;
+  --bom:#15803d; --re:#b45309; --ir:#b91c1c; --nl:#475569; --sp:#7c3aed;
+  --warn-bg:#fff7e6; --warn:#92400e; --err-bg:#fdecec;
+  --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px}
+input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+
+header{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top))}
+#roomBtn{flex:1;min-width:0;text-align:left;background:rgba(255,255,255,.12);color:#fff;padding:8px 10px}
+#roomBtn small{display:block;font-size:11px;opacity:.75;letter-spacing:.04em;text-transform:uppercase}
+#roomBtn b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#sync{background:rgba(255,255,255,.12);color:#fff;padding:8px 10px;font-size:13px;white-space:nowrap}
+#sync .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#86efac;margin-right:6px;vertical-align:1px}
+#sync.pending .dot{background:#fcd34d}
+#sync.offline .dot{background:#fca5a5}
+
+main{padding:12px 12px 92px;max-width:640px;margin:0 auto}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;padding:10px 4px 12px;color:var(--muted);font-size:12px;border-radius:0}
+nav button span{display:block;font-size:20px;line-height:1.1}
+nav button.on{color:var(--brand);font-weight:600}
+nav .badge{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:#f59e0b;color:#fff;font-size:10px;margin-left:2px}
+
+.cam{position:relative;background:#0b0f0d;border-radius:var(--r);overflow:hidden;aspect-ratio:4/3;max-height:42vh;width:100%}
+.cam video,.cam canvas.freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .reticle{position:absolute;left:8%;right:8%;top:22%;bottom:22%;border:2px solid rgba(255,255,255,.85);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.25);pointer-events:none}
+.cam .reticle.hit{border-color:#4ade80}
+.cam .camMsg{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;color:#fff;font-size:13px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.cam .camStart{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#dfe;text-align:center;padding:16px}
+.cam .camTools{position:absolute;top:8px;right:8px;display:flex;gap:6px}
+.cam .camTools button{background:rgba(0,0,0,.5);color:#fff;padding:6px 10px;font-size:13px}
+
+.btn{background:var(--brand);color:#fff;padding:12px 16px;font-weight:600}
+.btn.ghost{background:#fff;color:var(--brand);border:1.5px solid var(--brand)}
+.btn.light{background:#e8efe9;color:var(--brand)}
+.btn.danger{background:var(--ir)}
+.btn.block{display:block;width:100%}
+.row{display:flex;gap:8px;align-items:stretch}
+.row > *{min-width:0}
+.grow{flex:1}
+.mt{margin-top:10px}.mt2{margin-top:16px}
+input.field,select.field,textarea.field{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:#fff}
+input.field:focus,textarea.field:focus,select.field:focus{outline:none;border-color:var(--brand2)}
+.lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:14px 2px 6px;font-weight:600}
+
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.switch input{width:22px;height:22px;accent-color:var(--brand)}
+.switch small{display:block;color:var(--muted);font-size:12px}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-top:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card.flash{animation:flash .6s}
+@keyframes flash{from{box-shadow:0 0 0 4px rgba(74,222,128,.6)}to{box-shadow:0 1px 2px rgba(0,0,0,.04)}}
+.num{font:700 22px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+.desc{margin:6px 0 8px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#eef2ef;color:#334139;border-radius:999px;padding:3px 9px;font-size:12px}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.chip button{background:none;color:inherit;padding:0 0 0 4px;font-weight:700}
+.st{display:inline-block;font-weight:700;border-radius:8px;padding:2px 8px;color:#fff;font-size:13px}
+.st-BOM{background:var(--bom)}.st-RE{background:var(--re)}.st-IR{background:var(--ir)}.st-NL{background:var(--nl)}
+.st-SP{background:var(--sp)}.st-none{background:#cbd5d0;color:#334}
+.stbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stbtns button{padding:14px 4px;font-weight:700;font-size:16px;color:#fff;opacity:.92}
+.stbtns button small{display:block;font-weight:500;font-size:11px;opacity:.9}
+.stbtns .b-BOM{background:var(--bom)}.stbtns .b-RE{background:var(--re)}.stbtns .b-IR{background:var(--ir)}
+.stbtns button.sel{outline:3px solid #111;outline-offset:2px;opacity:1}
+.notice{border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
+.notice.ok{background:#e8f6ec;color:#14532d}
+.notice.warn{background:var(--warn-bg);color:var(--warn)}
+.notice.err{background:var(--err-bg);color:#7f1d1d}
+.list{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:10px}
+.li{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+.li:first-child{border-top:0}
+.li .t{flex:1;min-width:0}
+.li .t b{font-family:ui-monospace,Menlo,monospace}
+.li .t div{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li button{padding:8px 10px;font-size:13px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.stats div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center}
+.stats b{display:block;font-size:20px}
+.stats span{font-size:11px;color:var(--muted)}
+.bar{height:8px;background:#e5ebe7;border-radius:99px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--bom)}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+
+dialog{border:0;border-radius:18px;padding:0;width:min(560px,94vw);max-height:88vh;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,15,.5)}
+.dlg{display:flex;flex-direction:column;max-height:88vh}
+.dlg h3{margin:0;padding:14px 16px;border-bottom:1px solid var(--line);font-size:17px;display:flex;justify-content:space-between;align-items:center}
+.dlg h3 button{background:none;font-size:22px;padding:0 4px;color:var(--muted)}
+.dlg .body{padding:12px 16px;overflow:auto}
+.dlg .foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px}
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;z-index:50;max-width:92vw;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+.help p{margin:8px 0}.help li{margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <button id="roomBtn"><small>Estou conferindo em</small><b id="roomName">Escolha o local</b></button>
+  <button id="sync"><span class="dot"></span><span id="syncTxt">…</span></button>
+</header>
+
+<main>
+  <!-- ESCANEAR -->
+  <section id="tab-scan">
+    <div class="cam" id="cam">
+      <video id="video" playsinline muted></video>
+      <canvas class="freeze hidden" id="freeze"></canvas>
+      <div class="reticle hidden" id="reticle"></div>
+      <div class="camTools hidden" id="camTools">
+        <button id="ocrBtn" title="Ler o texto da etiqueta">🔎 Ler N. Pat.</button>
+        <button id="torchBtn" class="hidden">🔦</button>
+        <button id="stopBtn">✕</button>
+      </div>
+      <div class="camStart" id="camStart">
+        <div style="font-size:42px">▥</div>
+        <div>Aponte para a etiqueta do livro ou a plaqueta do bem.</div>
+        <button class="btn" id="startBtn">Abrir câmera</button>
+        <button class="btn light" id="photoBtn2">Tirar foto da etiqueta</button>
+      </div>
+      <div class="camMsg hidden" id="camMsg"></div>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden">
+
+    <div class="row mt">
+      <input class="field grow" id="manual" inputmode="numeric" autocomplete="off" placeholder="Digite o nº (N. Pat. / plaqueta)">
+      <button class="btn" id="manualBtn">OK</button>
+      <button class="btn light" id="photoBtn" title="Foto">📷</button>
+    </div>
+    <div class="row mt">
+      <button class="btn ghost grow" id="searchBtn">Buscar por título/descrição</button>
+      <button class="btn ghost grow" id="noTagBtn">Bem sem plaqueta</button>
+    </div>
+
+    <div id="cardArea"></div>
+  </section>
+
+  <!-- SALA / PENDENTES -->
+  <section id="tab-room" class="hidden">
+    <div class="lbl">Local</div>
+    <button class="btn light block" id="roomBtn2">Escolher local</button>
+    <div class="stats" id="roomStats"></div>
+    <div class="bar"><i id="roomBar" style="width:0"></i></div>
+    <div class="lbl">Filtrar (use para a sua parte do acervo)</div>
+    <input class="field" id="roomFilter" placeholder="Texto: título, autor, descrição…">
+    <div class="row mt">
+      <input class="field" id="rangeFrom" inputmode="numeric" placeholder="Do nº">
+      <input class="field" id="rangeTo" inputmode="numeric" placeholder="Até o nº">
+    </div>
+    <div class="row mt">
+      <select class="field" id="roomShow">
+        <option value="pend">Pendentes (sem STATUS)</option>
+        <option value="done">Conferidos</option>
+        <option value="nl">Marcados NL</option>
+        <option value="other">Desta sala, achados em outra</option>
+      </select>
+    </div>
+    <div id="roomList"></div>
+    <button class="btn danger block mt2 hidden" id="bulkNlBtn"></button>
+    <p class="small muted">NL = item da sua sala que você não encontrou. Use só no fim, depois de percorrer tudo. Se o item aparecer depois, é só ler a etiqueta: o STATUS vira BOM.</p>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section id="tab-hist" class="hidden">
+    <div class="lbl">Últimas marcações neste celular</div>
+    <div id="histList"></div>
+  </section>
+
+  <!-- MAIS -->
+  <section id="tab-more" class="hidden">
+    <div class="lbl">Planilha</div>
+    <div class="card" id="sheetInfo">Carregando…</div>
+    <div class="row mt">
+      <button class="btn light grow" id="reloadBtn">Recarregar dados</button>
+      <a class="btn light grow" id="xlsxLink" href="#" target="_blank" style="text-align:center;text-decoration:none">Baixar .xlsx</a>
+    </div>
+    <div class="row mt">
+      <a class="btn light grow" id="sheetLink" href="#" target="_blank" style="text-align:center;text-decoration:none">Abrir planilha</a>
+      <button class="btn light grow" id="keyBtn">Código de acesso</button>
+    </div>
+    <div class="lbl">Ajustes</div>
+    <label class="switch"><div>Marcar BOM ao ler<small>Leu a etiqueta → grava BOM na hora. Toque RE/IR para trocar.</small></div><input type="checkbox" id="optAuto"></label>
+    <label class="switch mt"><div>Biblioteca e Acervo (Bloco A) são o mesmo local<small>Não preenche LOCALIZADO EM entre essas duas salas.</small></div><input type="checkbox" id="optBib"></label>
+    <label class="switch mt"><div>Etiqueta de livro (Code 39) = código do exemplar<small>O código de barras do livro é do sistema da biblioteca, não o patrimônio. O app lê o N. Pat. impresso na etiqueta.</small></div><input type="checkbox" id="optShort"></label>
+    <label class="switch mt"><div>Som e vibração</div><input type="checkbox" id="optBeep"></label>
+    <div class="lbl">Tabela código de barras → nº patrimônio (opcional)</div>
+    <div class="card small">
+      Se o sistema da biblioteca exportar uma lista <b>código do exemplar ; nº patrimônio</b> (CSV), importe aqui. Aí o livro é reconhecido só pelo código de barras, sem leitura do texto.
+      <div class="row mt"><input type="file" id="mapInput" accept=".csv,.txt,text/csv,text/plain" class="field"></div>
+      <div class="mt muted" id="mapInfo"></div>
+    </div>
+    <div class="lbl">Regras da comissão</div>
+    <div class="card help small">
+      <ul>
+        <li><b>Achou pela etiqueta:</b> BOM, RE (conserto &lt; 50% de um novo) ou IR (conserto &gt; 50% ou sem conserto).</li>
+        <li><b>Não achou</b> item da sua sala: NL (aba Sala, no fim).</li>
+        <li><b>Sem plaqueta:</b> procure primeiro na lista pela descrição. Se achar, use aquela linha com SP - BOM/RE/IR. Se não houver, crie linha nova no fim (marca, modelo, cor, medidas, nº de série).</li>
+        <li><b>LOCALIZADO EM:</b> só quando o item está numa sala diferente da dele. O app preenche sozinho com o local escolhido no topo.</li>
+        <li><b>OBSERVAÇÕES:</b> só exceções (plaqueta ilegível, descrição diferente, dúvida RE/IR).</li>
+        <li>Não usar LC nem OC. Não filtrar/apagar linhas da planilha.</li>
+        <li>Entrega: baixar o .xlsx, nomear <b>Inventario2026_SeuNome.xlsx</b> e enviar por e-mail até 15/12.</li>
+      </ul>
+    </div>
+    <p class="small muted" id="verInfo"></p>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="scan" class="on"><span>▥</span>Escanear</button>
+  <button data-tab="room"><span>☰</span>Sala</button>
+  <button data-tab="hist"><span>↺</span>Histórico<b class="badge hidden" id="qBadge"></b></button>
+  <button data-tab="more"><span>⋯</span>Mais</button>
+</nav>
+
+<div id="toast"></div>
+
+<!-- Diálogo: escolher local -->
+<dialog id="dlgRoom"><div class="dlg">
+  <h3>Onde você está? <button data-close>×</button></h3>
+  <div class="body">
+    <input class="field" id="roomSearch" placeholder="Filtrar locais…">
+    <div class="list" id="roomOptions"></div>
+  </div>
+</div></dialog>
+
+<!-- Diálogo: busca -->
+<dialog id="dlgSearch"><div class="dlg">
+  <h3 id="searchTitle">Buscar <button data-close>×</button></h3>
+  <div class="body">
+    <p class="small muted hidden" id="searchHint"></p>
+    <input class="field" id="searchInput" placeholder="Título, autor, marca, cor…" autocomplete="off">
+    <label class="small muted hidden" id="searchRoomOnlyWrap" style="display:block;margin-top:8px"><input type="checkbox" id="searchRoomOnly" checked> Só itens deste local</label>
+    <div id="searchResults"></div>
+  </div>
+  <div class="foot hidden" id="searchFoot"><button class="btn ghost block grow" id="newRowBtn">Nenhum corresponde → criar linha nova</button></div>
+</div></dialog>
+
+<!-- Diálogo: linha nova -->
+<dialog id="dlgNew"><div class="dlg">
+  <h3>Linha nova no fim da planilha <button data-close>×</button></h3>
+  <div class="body">
+    <div class="lbl">Nº da plaqueta</div>
+    <input class="field" id="newNum" inputmode="numeric" placeholder="vazio = (sem nº)">
+    <div class="lbl">Descrição</div>
+    <textarea class="field" id="newDesc" rows="3" placeholder="Marca, modelo, cor, medidas, nº de série…"></textarea>
+    <div class="lbl">Localizado em</div>
+    <div class="chip" id="newLoc"></div>
+    <div class="lbl">Status</div>
+    <div class="stbtns" id="newSt"></div>
+    <div class="lbl">Observações (opcional)</div>
+    <input class="field" id="newObs">
+  </div>
+  <div class="foot"><button class="btn block grow" id="newSave">Gravar linha nova</button></div>
+</div></dialog>
+
+<!-- Diálogo: confirmar -->
+<dialog id="dlgConfirm"><div class="dlg">
+  <h3 id="cfTitle">Confirmar <button data-close>×</button></h3>
+  <div class="body" id="cfBody"></div>
+  <div class="foot"><button class="btn light grow" data-close>Cancelar</button><button class="btn danger grow" id="cfOk">Confirmar</button></div>
+</div></dialog>
+
+<script>
+'use strict';
+const VERSION = '1.1.0';
+const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
+const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const normNum = n => { n = String(n ?? '').trim(); return /^\d+$/.test(n) ? String(parseInt(n, 10)) : n; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------------- Backend (Apps Script da planilha) ---------------- */
+const API_URL = 'https:' + '/' + '/script.google.com/macros/s/AKfycbyeAt29AXcMhlnJABzsiS7KZWguO4JDTH-hDaXZSw9tEAF18RLIfOh3plpZOrmDqidK/exec';
+const apiKey = () => localStorage.getItem('inv26.key') || '';
+(function captureKey() { // link de instalação: ...#k=CODIGO
+  const m = location.hash.match(/[#&]k=([^&]+)/);
+  if (m) { localStorage.setItem('inv26.key', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); }
+})();
+function askKey(msg) {
+  const k = prompt((msg ? msg + '
+
+' : '') + 'Cole o código de acesso do app (vem no link de instalação):', apiKey());
+  if (k && k.trim()) { localStorage.setItem('inv26.key', k.trim()); return true; }
+  return false;
+}
+async function call(fn, ...args) {
+  if (window.MOCK) return window.MOCK[fn](...args);
+  if (!apiKey() && !askKey()) throw new Error('Sem código de acesso');
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ key: apiKey(), fn, args }), redirect: 'follow' });
+  if (!r.ok) throw new Error('Servidor respondeu ' + r.status);
+  const j = await r.json();
+  if (j.error) {
+    if (/acesso/i.test(j.error)) { const e = new Error(j.error); e.auth = true; throw e; }
+    throw new Error(j.error);
+  }
+  return j.result;
+}
+
+/* ---------------- Armazenamento ---------------- */
+const idb = {
+  _db: null,
+  open() { return this._db || (this._db = new Promise((res, rej) => { const r = indexedDB.open('inv2026', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async set(k, v) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+};
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('inv26.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('inv26.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------------- Estado ---------------- */
+const S = {
+  items: [], byNum: new Map(), meta: {}, statusOptions: [], salaOptions: [],
+  room: LS.get('room', ''),
+  opts: Object.assign({ auto: true, bib: true, short: true, beep: true }, LS.get('opts', {})),
+  queue: LS.get('queue', []),       // ops ainda não gravadas
+  hist: LS.get('hist', []),         // histórico local
+  map: new Map(),                   // código exemplar -> nº patrimônio
+  inflight: false, online: true, lastSync: 0
+};
+function saveQueue() { LS.set('queue', S.queue); LS.set('hist', S.hist.slice(0, 400)); renderSync(); }
+
+function toItem(a) { return { n: a[0], d: a[1], s: a[2], e: a[3], st: a[4], loc: a[5], obs: a[6], row: a[7], k: null }; }
+function indexItems() {
+  S.byNum = new Map();
+  for (const it of S.items) { const k = normNum(it.n); if (k && !S.byNum.has(k)) S.byNum.set(k, it); }
+}
+function applyPendingLocal() { // reaplica ops locais ainda não gravadas por cima dos dados do servidor
+  for (const op of S.queue) if (op.type === 'set') { const it = S.byNum.get(normNum(op.num)); if (it) { it.st = op.status; it.loc = op.loc; it.obs = op.obs; } }
+}
+const isLib = it => /BIBLIO/i.test(it.s) || /^LIVRO/i.test(it.d);
+function roomKey(s) {
+  s = String(s || '').trim();
+  if (S.opts.bib && /BIBLIOTECA/i.test(s)) { const m = s.match(/\((.*)\)\s*$/); return 'BIB|' + fold(m ? m[1] : s); }
+  return fold(s);
+}
+function locFor(it) { // valor de LOCALIZADO EM ao marcar como achado
+  if (!S.room) return it.loc || '';
+  return roomKey(it.s) === roomKey(S.room) ? '' : S.room;
+}
+function statusClass(st) { if (!st) return 'st-none'; if (/^SP/.test(st)) return 'st-SP'; return 'st-' + st; }
+
+/* ---------------- Carga ---------------- */
+async function loadCache() {
+  try {
+    const c = await idb.get('data');
+    if (c && c.items) { setData(c); return true; }
+  } catch (e) {}
+  return false;
+}
+function setData(d) {
+  S.meta = { ssName: d.ssName, ssId: d.ssId, sheetName: d.sheetName, user: d.user, ts: d.ts };
+  S.statusOptions = d.statusOptions || [];
+  const salas = new Set(d.salaOptions || []);
+  S.salaOptions = (d.salaOptions && d.salaOptions.length ? d.salaOptions : [...new Set(d.items.map(a => a[2]).filter(Boolean))]);
+  S.items = d.items.map(toItem);
+  indexItems(); applyPendingLocal();
+  renderAll();
+}
+async function fullReload(showToast) {
+  setSync('Baixando planilha…');
+  const t = await call('getData');
+  const d = JSON.parse(t);
+  setData(d);
+  idb.set('data', d).catch(() => {});
+  S.lastSync = Date.now(); S.online = true; renderSync();
+  if (showToast) toast(`Planilha carregada: ${S.items.length.toLocaleString('pt-BR')} itens`);
+}
+async function refreshStatuses() {
+  if (S.inflight || S.queue.length) return;
+  try {
+    const r = JSON.parse(await call('getStatuses'));
+    if (r.rows.length !== S.items.length) return fullReload();
+    r.rows.forEach((row, i) => { const it = S.items[i]; if (it && it.n === row[0]) { it.st = row[1]; it.loc = row[2]; it.obs = row[3]; } });
+    applyPendingLocal();
+    S.lastSync = Date.now(); S.online = true; renderSync();
+    if (curTab === 'room') renderRoom();
+    persistItemsSoon();
+  } catch (e) { S.online = false; renderSync(); }
+}
+let persistT = null;
+function persistItemsSoon() {
+  clearTimeout(persistT);
+  persistT = setTimeout(() => {
+    const d = { items: S.items.map(it => [it.n, it.d, it.s, it.e, it.st, it.loc, it.obs, it.row]), statusOptions: S.statusOptions, salaOptions: S.salaOptions, ...S.meta };
+    idb.set('data', d).catch(() => {});
+  }, 1500);
+}
+
+/* ---------------- Fila de gravação ---------------- */
+function enqueue(op, histEntry) {
+  op.id = op.id || uid();
+  // junta com op ainda não enviada do mesmo item (ex.: BOM automático → RE)
+  const prev = op.type === 'set' && S.queue.find(q => q.type === 'set' && !q.sending && normNum(q.num) === normNum(op.num));
+  if (prev) {
+    Object.assign(prev, { status: op.status, loc: op.loc, obs: op.obs });
+    const h = S.hist.find(h => h.opId === prev.id); if (h) Object.assign(h, histEntry, { opId: prev.id, prev: h.prev, state: 'pending' });
+  } else {
+    S.queue.push(op);
+    S.hist.unshift(Object.assign({ opId: op.id, t: Date.now(), state: 'pending' }, histEntry));
+  }
+  saveQueue(); persistItemsSoon();
+  setTimeout(flush, 300);
+}
+async function flush() {
+  if (S.inflight || !S.queue.length) return;
+  S.inflight = true;
+  const batch = S.queue.slice(0, 80);
+  batch.forEach(o => o.sending = true);
+  renderSync();
+  try {
+    const r = JSON.parse(await call('applyOps', JSON.stringify(batch.map(({ sending, ...o }) => o))));
+    const done = new Set();
+    for (const res of r.results) {
+      const h = S.hist.find(x => x.opId === res.id);
+      if (res.ok) { done.add(res.id); if (h) h.state = 'ok'; }
+      else if (!res.retry) { done.add(res.id); if (h) { h.state = 'err'; h.err = res.err; } toast('⚠ ' + res.err, 4000); }
+    }
+    S.queue = S.queue.filter(o => !done.has(o.id));
+    S.queue.forEach(o => delete o.sending);
+    S.online = true; S.lastSync = Date.now();
+  } catch (e) {
+    S.queue.forEach(o => delete o.sending);
+    S.online = false;
+    if (e.auth) { toast('Código de acesso inválido. Vá em Mais → Código de acesso.', 6000); }
+  }
+  S.inflight = false;
+  saveQueue();
+  if (curTab === 'hist') renderHist();
+  if (S.queue.length) setTimeout(flush, S.online ? 200 : 8000);
+}
+setInterval(() => { if (S.queue.length) flush(); }, 10000);
+setInterval(() => { if (!document.hidden) refreshStatuses(); }, 90000);
+window.addEventListener('online', () => flush());
+
+/* ---------------- Marcar ---------------- */
+function mark(it, status, opts = {}) {
+  if (!it || it.n === '(sem nº)') return;
+  const prev = { st: it.st, loc: it.loc, obs: it.obs };
+  const loc = opts.loc !== undefined ? opts.loc : (status === 'NL' ? it.loc : locFor(it));
+  const obs = opts.obs !== undefined ? opts.obs : it.obs;
+  it.st = status; it.loc = loc; it.obs = obs;
+  enqueue({ type: 'set', num: it.n, status, loc, obs }, { num: it.n, desc: it.d, status, loc, prev });
+}
+function undo(h) {
+  const it = S.byNum.get(normNum(h.num));
+  if (!it) return;
+  const p = h.prev || { st: '', loc: '', obs: '' };
+  it.st = p.st; it.loc = p.loc; it.obs = p.obs;
+  enqueue({ type: 'set', num: it.n, status: p.st, loc: p.loc, obs: p.obs }, { num: it.n, desc: it.d, status: p.st || '(vazio)', loc: p.loc, prev: { st: h.status, loc: h.loc }, undo: true });
+  toast('Desfeito: ' + it.n);
+  renderHist();
+  if (current && current.it === it) { current.autoMarked = false; current.was = it.st; renderCard(); }
+}
+
+/* ---------------- Feedback ---------------- */
+let actx;
+function beep(ok = true) {
+  if (!S.opts.beep) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = ok ? 1250 : 330; o.type = ok ? 'sine' : 'square';
+    g.gain.value = .12; o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + (ok ? .09 : .25));
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate(ok ? 60 : [80, 60, 80]); } catch (e) {}
+}
+let toastT;
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* ---------------- Cartão do item ---------------- */
+let current = null; // {it, via, code, sp, auto}
+function showItem(it, ctx = {}) {
+  current = Object.assign({ it }, ctx);
+  const was = it.st;
+  if (ctx.autoOk && S.opts.auto && (!it.st || it.st === 'NL')) {
+    mark(it, 'BOM');
+    current.autoMarked = true;
+    beep(true);
+  } else beep(true);
+  current.was = was;
+  renderCard(true);
+}
+function renderCard(flash) {
+  const area = $('#cardArea');
+  if (!current) { area.innerHTML = ''; return; }
+  if (current.missing) return renderMissing();
+  const { it, sp } = current;
+  const other = S.room && roomKey(it.s) !== roomKey(S.room);
+  let note = '';
+  if (current.autoMarked) note = `<div class="notice ok">✓ <b>BOM</b> gravado${it.loc ? ' · LOCALIZADO EM ' + esc(it.loc) : ''}. Se não for BOM, toque RE ou IR.</div>`;
+  else if (current.was && current.was !== 'NL' && it.st === current.was) note = `<div class="notice warn">Este item já estava conferido como <b>${esc(current.was)}</b>. Só mude se for o caso.</div>`;
+  if (current.via === 'ocr') note += `<div class="notice ok small">Reconhecido pelo texto da etiqueta (N. Pat.)${current.code ? ' · código do exemplar ' + esc(current.code) : ''}. Confira o nº.</div>`;
+  const base = sp ? ['SP - BOM', 'SP - RE', 'SP - IR'] : ['BOM', 'RE', 'IR'];
+  const lab = { BOM: 'Bom', RE: 'Recuperável', IR: 'Irrecuperável' };
+  const newRow = it.n === '(sem nº)';
+  area.innerHTML = `
+  <div class="card ${flash ? 'flash' : ''}">
+    <div class="row" style="align-items:center;justify-content:space-between">
+      <div class="num">${esc(it.n)}</div>
+      <span class="st ${statusClass(it.st)}">${esc(it.st || 'sem status')}</span>
+    </div>
+    <div class="desc">${esc(it.d)}</div>
+    <div class="meta">
+      <span class="chip">Sala: ${esc(it.s || '—')}</span>
+      <span class="chip">Estado: ${esc(it.e || '—')}</span>
+      ${it.loc ? `<span class="chip warn">Localizado em: ${esc(it.loc)}${newRow ? '' : ' <button id="clearLoc" title="Não é outra sala">✕</button>'}</span>` : (other ? `<span class="chip warn">De outra sala</span>` : '')}
+    </div>
+    ${note}
+    ${newRow ? '<div class="notice warn small">Linha nova (sem nº): para alterar, edite direto na planilha.</div>' : `
+    <div class="stbtns">${base.map(s => { const k = s.replace('SP - ', ''); return `<button class="b-${k} ${it.st === s ? 'sel' : ''}" data-st="${s}">${s}<small>${lab[k]}</small></button>`; }).join('')}</div>
+    <label class="small muted" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="spToggle" ${sp ? 'checked' : ''}> Bem sem plaqueta (usa SP - …)</label>
+    <div class="lbl">Observações (só exceções)</div>
+    <div class="row"><input class="field grow" id="obsInput" value="${esc(it.obs)}" placeholder="Ex.: plaqueta ilegível"><button class="btn light" id="obsSave">Salvar</button></div>`}
+  </div>`;
+  area.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { mark(it, b.dataset.st); current.autoMarked = false; current.was = b.dataset.st; beep(true); renderCard(); toast(`${it.n} → ${b.dataset.st}`); });
+  const sp2 = $('#spToggle'); if (sp2) sp2.onchange = () => { current.sp = sp2.checked; renderCard(); };
+  const cl = $('#clearLoc'); if (cl) cl.onclick = () => { mark(it, it.st || 'BOM', { loc: '' }); renderCard(); };
+  const os = $('#obsSave'); if (os) os.onclick = () => { mark(it, it.st || (current.sp ? 'SP - BOM' : 'BOM'), { obs: $('#obsInput').value.trim(), loc: it.loc }); toast('Observação salva'); renderCard(); };
+}
+function showMissing(num, extra = {}) {
+  current = Object.assign({ missing: true, num }, extra);
+  beep(false);
+  renderMissing();
+}
+function renderMissing() {
+  const c = current;
+  const area = $('#cardArea');
+  let html = '';
+  if (c.kind === 'book') {
+    html = `<div class="card"><div class="num">Livro · cód. ${esc(c.num)}</div>
+      <div class="notice warn">Não consegui ler o <b>N. Pat.</b> na etiqueta${c.reason ? ' (' + esc(c.reason) + ')' : ''}. Aproxime a câmera da etiqueta e toque <b>🔎 Ler N. Pat.</b>, ou digite o nº.</div>
+      ${c.cands && c.cands.length ? '<div class="lbl">É algum destes?</div><div class="list">' + c.cands.map(it => `<div class="li"><div class="t"><b>${esc(it.n)}</b><div>${esc(it.d)}</div></div><button class="btn light" data-pick="${esc(it.n)}">É este</button></div>`).join('') + '</div>' : ''}
+      <div class="row mt"><button class="btn ghost grow" id="mTitle">Buscar pelo título</button></div></div>`;
+  } else {
+    html = `<div class="card"><div class="num">${esc(c.num)}</div>
+      <div class="notice err">Este nº <b>não está na planilha</b>. Confira se leu/digitou certo.</div>
+      <p class="small muted">Se a plaqueta existe mas o bem não consta na lista, você pode incluir uma linha nova no fim da planilha.</p>
+      <button class="btn ghost block" id="mNew">Incluir linha nova com nº ${esc(c.num)}</button></div>`;
+  }
+  area.innerHTML = html;
+  area.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => showItem(S.byNum.get(normNum(b.dataset.pick)), { via: 'ocr', code: c.num, autoOk: true }));
+  const mt = $('#mTitle'); if (mt) mt.onclick = () => openSearch({ mode: 'find' });
+  const mn = $('#mNew'); if (mn) mn.onclick = () => openNew({ num: c.num, obs: 'Plaqueta não consta na lista', sp: false });
+}
+
+/* ---------------- Código lido ---------------- */
+let lastCode = '', lastCodeAt = 0, handling = false;
+async function handleCode(raw, frame, format, bbox) {
+  const now = Date.now();
+  if (raw === lastCode && now - lastCodeAt < 4000) return;
+  lastCode = raw; lastCodeAt = now;
+  const digits = String(raw).replace(/\D/g, '');
+  if (!digits) { toast('Código sem números: ' + raw); return; }
+  // 1) tabela importada código → patrimônio
+  const mapped = S.map.get(digits) || S.map.get(normNum(digits));
+  if (mapped && S.byNum.get(normNum(mapped))) return showItem(S.byNum.get(normNum(mapped)), { via: 'scan', code: digits, autoOk: true });
+  // 2) etiqueta da biblioteca (Code 39) = código do exemplar, não é o patrimônio → ler N. Pat. no texto
+  if (format === 'code_39' && S.opts.short) return bookFlow(normNum(digits), frame, bbox);
+  // 3) plaqueta de patrimônio (Code 128, ex.: 0000101797)
+  const it = S.byNum.get(normNum(digits));
+  if (it) return showItem(it, { via: 'scan', autoOk: true });
+  return showMissing(normNum(digits), { kind: 'tag' });
+}
+async function bookFlow(code, frame, bbox) {
+  handling = true;
+  camMsg(`Livro (cód. ${code}) · lendo o N. Pat. na etiqueta…`);
+  freezeShow(frame);
+  let res = null;
+  try {
+    res = await ocrFind(frame, code, bbox);
+    for (let i = 0; !res.item && i < 3 && stream; i++) { // tenta de novo com quadros novos
+      await sleep(200);
+      const f = grabFrame();
+      if (!f) break;
+      freezeShow(f);
+      const p = pickCode(await detectAny(f));
+      const r2 = await ocrFind(f, code, p && p.bbox);
+      if (r2.item || (r2.cands && r2.cands.length)) { res = r2; break; }
+    }
+  } catch (e) { res = { reason: 'erro no leitor de texto: ' + (e.message || e) }; }
+  freezeHide();
+  handling = false;
+  camMsg('');
+  if (res && res.item) return showItem(res.item, { via: 'ocr', code, autoOk: true });
+  showMissing(code, { kind: 'book', reason: res && res.reason, cands: res && res.cands });
+}
+
+/* ---------------- OCR (Tesseract) ---------------- */
+let ocrWorkerP = null;
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('falha ao carregar ' + src)); document.head.appendChild(s); }); }
+function getOcr() {
+  if (!ocrWorkerP) ocrWorkerP = (async () => {
+    if (!window.Tesseract) await loadScript(TESS_URL);
+    const w = await Tesseract.createWorker('eng');
+    await w.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+    return w;
+  })().catch(e => { ocrWorkerP = null; throw e; });
+  return ocrWorkerP;
+}
+function prepCanvas(src, crop) { // cinza + contraste, largura ~1600
+  const sw = src.width, sh = src.height;
+  const c = crop || { x: 0, y: 0, w: sw, h: sh };
+  const scale = Math.min(2.5, 1600 / c.w);
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(c.w * scale); cv.height = Math.round(c.h * scale);
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, c.x, c.y, c.w, c.h, 0, 0, cv.width, cv.height);
+  const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) { let y = .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]; y = Math.max(0, Math.min(255, (y - 128) * 1.5 + 128)); d[i] = d[i + 1] = d[i + 2] = y; }
+  g.putImageData(im, 0, 0);
+  return cv;
+}
+const fixDig = s => s.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/\D/g, '');
+function parsePat(text, exclude) {
+  const ex = new Set([normNum(exclude)]);
+  for (const m of text.matchAll(/\bAc\.?\s*[:.]?\s*(\d{2,7})/gi)) ex.add(normNum(m[1]));
+  // a) "N. Pat.: 153474"
+  for (const m of text.matchAll(/P\s?a\s?t\s*\.?\s*[:;.,]?\s*([0-9OoIl|SB]{4,8})/g)) {
+    const n = normNum(fixDig(m[1]));
+    if (S.byNum.has(n) && !ex.has(n)) return { item: S.byNum.get(n) };
+  }
+  // b) nº de plaqueta com zeros à esquerda (ex.: 0000101797)
+  for (const m of text.matchAll(/(?<!\d)0{3,}\d{3,7}(?!\d)/g)) {
+    const n = normNum(m[0]);
+    if (!ex.has(n) && S.byNum.has(n)) return { item: S.byNum.get(n) };
+  }
+  // c) qualquer número que seja item da biblioteca
+  const cands = [];
+  for (const m of text.matchAll(/\d{4,7}/g)) {
+    const n = normNum(m[0]);
+    if (ex.has(n)) continue;
+    const it = S.byNum.get(n);
+    if (it && isLib(it) && !cands.includes(it)) cands.push(it);
+  }
+  if (cands.length === 1) return { item: cands[0] };
+  return { cands, reason: cands.length ? 'mais de um nº possível' : 'nº não encontrado no texto' };
+}
+function otsuCanvas(src, crop, target) { // recorte → escala → preto e branco (Otsu)
+  const sc = target / crop.w;
+  const cv = document.createElement('canvas'); cv.width = Math.round(crop.w * sc); cv.height = Math.round(crop.h * sc);
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  g.drawImage(src, crop.x, crop.y, crop.w, crop.h, 0, 0, cv.width, cv.height);
+  const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, Y = new Uint8Array(d.length / 4), hist = new Array(256).fill(0);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) { Y[j] = (.3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]) | 0; hist[Y[j]]++; }
+  let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sB = 0, wB = 0, best = 0, th = 128;
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = Y.length - wB; if (!wF) break; sB += t * hist[t]; const v = wB * wF * (sB / wB - (sum - sB) / wF) ** 2; if (v > best) { best = v; th = t; } }
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) d[i] = d[i + 1] = d[i + 2] = Y[j] > th ? 255 : 0;
+  g.putImageData(im, 0, 0);
+  return cv;
+}
+async function ocrText(w, cv, psm) { await w.setParameters({ tessedit_pageseg_mode: psm }); return (await w.recognize(cv)).data.text || ''; }
+async function ocrFind(frame, exclude, bbox) {
+  if (!frame) return { reason: 'sem imagem' };
+  const w = await getOcr();
+  if (bbox && bbox.width > 40) { // faixa logo abaixo do código de barras: nº do exemplar, Ac. e "Ex.1 N. Pat.:"
+    const bw = bbox.width, bh = bbox.height;
+    const x = Math.max(0, bbox.x - .15 * bw), y = Math.min(frame.height - 10, bbox.y + bh);
+    const crop = { x, y, w: Math.min(frame.width - x, bw * 1.3), h: Math.min(frame.height - y, Math.max(bh * 2.6, bw * .22)) };
+    if (crop.w > 20 && crop.h > 10) {
+      let r = parsePat(await ocrText(w, otsuCanvas(frame, crop, 1000), '6'), exclude);
+      if (r.item) return r;
+      const r2 = parsePat(await ocrText(w, prepCanvas(frame, crop), '6'), exclude);
+      if (r2.item) return r2;
+    }
+  }
+  const cv = prepCanvas(frame);
+  await w.setParameters({ tessedit_pageseg_mode: '11' });
+  const { data } = await w.recognize(cv);
+  let r = parsePat(data.text || '', exclude);
+  if (!r.item) { // 2ª tentativa: modo bloco
+    await w.setParameters({ tessedit_pageseg_mode: '6' });
+    const d2 = (await w.recognize(cv)).data;
+    await w.setParameters({ tessedit_pageseg_mode: '11' });
+    const r2 = parsePat(d2.text || '', exclude);
+    if (r2.item || (r2.cands && r2.cands.length > (r.cands || []).length)) r = r2;
+  }
+  return r;
+}
+
+/* ---------------- Câmera e leitor ---------------- */
+let stream = null, track = null, detector = null, loopOn = false, torchOn = false;
+const video = $('#video');
+async function getDetector() {
+  if (detector) return detector;
+  const formats = ['code_128', 'code_39', 'code_93', 'codabar', 'itf', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code', 'data_matrix'];
+  try {
+    if ('BarcodeDetector' in window) {
+      const sup = await window.BarcodeDetector.getSupportedFormats();
+      if (sup && sup.includes('code_128')) { detector = new window.BarcodeDetector({ formats: formats.filter(f => sup.includes(f)) }); detector._native = true; return detector; }
+    }
+  } catch (e) {}
+  const mod = await import(BARCODE_POLYFILL);
+  detector = new mod.BarcodeDetector({ formats });
+  return detector;
+}
+async function startCam() {
+  try {
+    camMsg('Abrindo câmera…');
+    $('#camStart').classList.add('hidden');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    video.srcObject = stream; await video.play();
+    track = stream.getVideoTracks()[0];
+    try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+    try { const caps = track.getCapabilities ? track.getCapabilities() : {}; $('#torchBtn').classList.toggle('hidden', !caps.torch); } catch (e) {}
+    $('#reticle').classList.remove('hidden'); $('#camTools').classList.remove('hidden');
+    await getDetector();
+    camMsg(detector._native ? '' : 'Leitor em modo compatível');
+    setTimeout(() => camMsg(''), 2500);
+    loopOn = true; scanLoop();
+    getOcr().catch(() => {}); // pré-carrega o leitor de texto
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  } catch (e) {
+    stopCam();
+    camMsg('');
+    const msg = (e && e.name === 'NotAllowedError') ? 'Permissão da câmera negada.' : 'Não foi possível abrir a câmera ao vivo.';
+    toast(msg + ' Use “Tirar foto da etiqueta”.', 5000);
+    $('#camStart').classList.remove('hidden');
+  }
+}
+let wakeLock = null;
+function stopCam() {
+  loopOn = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; track = null; torchOn = false;
+  video.srcObject = null;
+  $('#reticle').classList.add('hidden'); $('#camTools').classList.add('hidden'); $('#camStart').classList.remove('hidden');
+  try { wakeLock && wakeLock.release(); } catch (e) {}
+}
+function grabFrame() {
+  if (!video.videoWidth) return null;
+  const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+  c.getContext('2d').drawImage(video, 0, 0); return c;
+}
+function pickCode(codes) { // prefere plaqueta de patrimônio (Code 128)
+  const vals = codes.map(c => ({ v: String(c.rawValue || '').trim(), format: c.format })).filter(x => x.v);
+  vals.sort((a, b) => (b.format === 'code_128') - (a.format === 'code_128'));
+  const best = vals[0];
+  if (!best) return null;
+  const c = codes.find(c => String(c.rawValue || '').trim() === best.v);
+  best.bbox = c && c.boundingBox ? { x: c.boundingBox.x, y: c.boundingBox.y, width: c.boundingBox.width, height: c.boundingBox.height } : null;
+  return best;
+}
+async function detectAny(src) { // quadro inteiro; se falhar, só a área da mira ampliada
+  const det = await getDetector();
+  let codes = [];
+  try { codes = await det.detect(src); } catch (e) {}
+  if (codes && codes.length) return codes;
+  const w = src.videoWidth || src.width, h = src.videoHeight || src.height;
+  if (!w || !h) return [];
+  const c = document.createElement('canvas');
+  const cw = Math.round(w * .84), ch = Math.round(h * .56), sc = Math.min(2, 1400 / cw);
+  c.width = Math.round(cw * sc); c.height = Math.round(ch * sc);
+  const ox = Math.round(w * .08), oy = Math.round(h * .22);
+  c.getContext('2d').drawImage(src, ox, oy, cw, ch, 0, 0, c.width, c.height);
+  try { codes = await det.detect(c); } catch (e) {}
+  return (codes || []).map(k => ({ rawValue: k.rawValue, format: k.format, boundingBox: k.boundingBox && { x: ox + k.boundingBox.x / sc, y: oy + k.boundingBox.y / sc, width: k.boundingBox.width / sc, height: k.boundingBox.height / sc } }));
+}
+async function scanLoop() {
+  while (loopOn) {
+    if (!handling && video.readyState >= 2 && !document.hidden) {
+      try {
+        const codes = detector._native ? await detector.detect(video) : await detectAny(video);
+        if (codes && codes.length) {
+          const p = pickCode(codes), v = p && p.v;
+          if (v && !(v === lastCode && Date.now() - lastCodeAt < 4000)) {
+            $('#reticle').classList.add('hit'); setTimeout(() => $('#reticle').classList.remove('hit'), 400);
+            const frame = grabFrame();
+            await handleCode(v, frame, p.format, p.bbox);
+            await sleep(700);
+          }
+        }
+      } catch (e) {}
+    }
+    await sleep(110);
+  }
+}
+function camMsg(t) { const m = $('#camMsg'); m.textContent = t; m.classList.toggle('hidden', !t); }
+function freezeShow(frame) { if (!frame) return; const f = $('#freeze'); f.width = frame.width; f.height = frame.height; f.getContext('2d').drawImage(frame, 0, 0); f.classList.remove('hidden'); }
+function freezeHide() { $('#freeze').classList.add('hidden'); }
+
+async function manualOcr() {
+  const frame = grabFrame();
+  if (!frame) return;
+  handling = true; freezeShow(frame); camMsg('Lendo o texto da etiqueta…');
+  try {
+    const r = await ocrFind(frame, '');
+    if (r.item) showItem(r.item, { via: 'ocr', autoOk: true });
+    else showMissing('?', { kind: 'book', reason: r.reason, cands: r.cands });
+  } catch (e) { toast('Erro no leitor de texto: ' + (e.message || e), 4000); }
+  freezeHide(); camMsg(''); handling = false;
+}
+async function photoFlow(file) {
+  if (!file) return;
+  toast('Processando foto…');
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
+  const codes = await detectAny(c);
+  const p = codes.length ? pickCode(codes) : null;
+  lastCode = ''; // foto sempre processa
+  if (p) return handleCode(p.v, c, p.format, p.bbox);
+  handling = true; camMsg('Lendo o texto da foto…');
+  try {
+    const r = await ocrFind(c, '');
+    if (r.item) showItem(r.item, { via: 'ocr', autoOk: true });
+    else showMissing('?', { kind: 'book', reason: 'nenhum código de barras e ' + (r.reason || ''), cands: r.cands });
+  } catch (e) { toast('Erro: ' + (e.message || e), 4000); }
+  camMsg(''); handling = false;
+}
+
+/* ---------------- Busca / sem plaqueta ---------------- */
+let searchMode = 'find';
+function openSearch({ mode }) {
+  searchMode = mode;
+  $('#searchTitle').firstChild.textContent = mode === 'notag' ? 'Bem sem plaqueta' : 'Buscar item';
+  $('#searchHint').classList.toggle('hidden', mode !== 'notag');
+  $('#searchHint').textContent = 'Antes de criar linha nova, procure na lista um item que corresponda (descrição, marca, cor…). Se achar, ele recebe SP - BOM/RE/IR.';
+  $('#searchRoomOnlyWrap').classList.toggle('hidden', !S.room);
+  $('#searchFoot').classList.toggle('hidden', mode !== 'notag');
+  $('#searchInput').value = '';
+  $('#searchResults').innerHTML = '';
+  $('#dlgSearch').showModal();
+  setTimeout(() => $('#searchInput').focus(), 50);
+}
+function doSearch() {
+  const q = fold($('#searchInput').value).split(/\s+/).filter(Boolean);
+  const out = $('#searchResults');
+  if (!q.length) { out.innerHTML = ''; return; }
+  const onlyRoom = S.room && $('#searchRoomOnly').checked;
+  const rk = S.room ? roomKey(S.room) : null;
+  const res = [];
+  for (const it of S.items) {
+    if (onlyRoom && roomKey(it.s) !== rk) continue;
+    if (!it.k) it.k = fold(it.n + ' ' + it.d);
+    if (q.every(t => it.k.includes(t))) { res.push(it); if (res.length >= 60) break; }
+  }
+  out.innerHTML = res.length ? `<div class="list">${res.map(it => `<div class="li" data-n="${esc(it.n)}"><div class="t"><b>${esc(it.n)}</b> <span class="st ${statusClass(it.st)}" style="font-size:11px">${esc(it.st || '—')}</span><div>${esc(it.d)}</div><div>${esc(it.s)}</div></div><button class="btn light">Abrir</button></div>`).join('')}</div>${res.length >= 60 ? '<p class="small muted">Mostrando 60. Refine a busca.</p>' : ''}` : '<p class="muted small">Nada encontrado.</p>';
+  out.querySelectorAll('[data-n]').forEach(el => el.onclick = () => {
+    const it = S.byNum.get(normNum(el.dataset.n)) || S.items.find(x => x.n === el.dataset.n);
+    $('#dlgSearch').close();
+    current = { it, via: 'search', sp: searchMode === 'notag' };
+    switchTab('scan'); renderCard(true);
+  });
+}
+let newSt = '';
+function openNew({ num = '', obs = '', sp = true, desc = '' }) {
+  if (!S.room) { toast('Escolha primeiro o local onde você está.'); openRoom(); return; }
+  $('#dlgSearch').open && $('#dlgSearch').close();
+  $('#newNum').value = num; $('#newDesc').value = desc; $('#newObs').value = obs; $('#newLoc').textContent = S.room;
+  const opts = (sp || !num) ? ['SP - BOM', 'SP - RE', 'SP - IR'] : ['BOM', 'RE', 'IR'];
+  newSt = opts[0];
+  const draw = () => { $('#newSt').innerHTML = opts.map(s => `<button class="b-${s.replace('SP - ', '')} ${s === newSt ? 'sel' : ''}" data-s="${s}">${s}</button>`).join(''); $('#newSt').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { newSt = b.dataset.s; draw(); }); };
+  draw();
+  $('#newNum').oninput = () => { /* sem nº → SP */ };
+  $('#dlgNew').showModal();
+}
+function saveNew() {
+  const num = $('#newNum').value.trim(), desc = $('#newDesc').value.trim(), obs = $('#newObs').value.trim();
+  if (!desc) { toast('Descreva o bem (marca, modelo, cor…)'); return; }
+  if (num && S.byNum.has(normNum(num))) { toast('Esse nº já existe na planilha: abra o item em vez de criar linha.'); return; }
+  const status = (!num && !/^SP/.test(newSt)) ? 'SP - ' + newSt : newSt;
+  const it = { n: num || '(sem nº)', d: desc, s: '', e: '', st: status, loc: S.room, obs, row: 0 };
+  S.items.push(it); if (num) S.byNum.set(normNum(num), it);
+  enqueue({ type: 'new', num, desc, status, loc: S.room, obs }, { num: it.n, desc, status, loc: S.room, isNew: true });
+  $('#dlgNew').close();
+  current = { it, via: 'new' }; renderCard(true);
+  toast('Linha nova incluída');
+}
+
+/* ---------------- Local (sala) ---------------- */
+function openRoom() {
+  $('#roomSearch').value = ''; drawRoomOptions(); $('#dlgRoom').showModal();
+}
+function drawRoomOptions() {
+  const q = fold($('#roomSearch').value);
+  const counts = {};
+  S.items.forEach(it => counts[it.s] = (counts[it.s] || 0) + 1);
+  let list = S.salaOptions.filter(s => !q || fold(s).includes(q));
+  list.sort((a, b) => (/BIBLIO/i.test(b) - /BIBLIO/i.test(a)) || a.localeCompare(b));
+  $('#roomOptions').innerHTML = `<div class="li" data-r=""><div class="t"><b style="font-family:inherit">Não definir local</b><div>Não preenche LOCALIZADO EM</div></div></div>` +
+    list.map(s => `<div class="li" data-r="${esc(s)}"><div class="t"><b style="font-family:inherit">${esc(s)}</b><div>${counts[s] || 0} itens na lista</div></div>${s === S.room ? '✓' : ''}</div>`).join('');
+  $('#roomOptions').querySelectorAll('[data-r]').forEach(el => el.onclick = () => { S.room = el.dataset.r; LS.set('room', S.room); $('#dlgRoom').close(); renderAll(); });
+}
+function roomItems() { const rk = roomKey(S.room); return S.room ? S.items.filter(it => roomKey(it.s) === rk) : []; }
+function filteredRoomItems() {
+  const q = fold($('#roomFilter').value).split(/\s+/).filter(Boolean);
+  const a = parseInt($('#rangeFrom').value, 10), b = parseInt($('#rangeTo').value, 10);
+  return roomItems().filter(it => {
+    const n = parseInt(it.n, 10);
+    if (!isNaN(a) && !(n >= a)) return false;
+    if (!isNaN(b) && !(n <= b)) return false;
+    if (q.length) { if (!it.k) it.k = fold(it.n + ' ' + it.d); if (!q.every(t => it.k.includes(t))) return false; }
+    return true;
+  });
+}
+function renderRoom() {
+  $('#roomBtn2').textContent = S.room ? '📍 ' + S.room : 'Escolher local';
+  if (!S.room) { $('#roomStats').innerHTML = ''; $('#roomList').innerHTML = '<p class="muted">Escolha o local para ver os itens dele.</p>'; $('#bulkNlBtn').classList.add('hidden'); return; }
+  const all = roomItems();
+  const done = all.filter(it => it.st && it.st !== 'NL').length, nl = all.filter(it => it.st === 'NL').length, pend = all.length - done - nl;
+  $('#roomStats').innerHTML = `<div><b>${all.length}</b><span>itens</span></div><div><b style="color:var(--bom)">${done}</b><span>conferidos</span></div><div><b>${pend}</b><span>pendentes</span></div><div><b style="color:var(--nl)">${nl}</b><span>NL</span></div>`;
+  $('#roomBar').style.width = (all.length ? Math.round(100 * (done + nl) / all.length) : 0) + '%';
+  const show = $('#roomShow').value;
+  const rk = roomKey(S.room);
+  const f = filteredRoomItems().filter(it => show === 'pend' ? !it.st : show === 'done' ? (it.st && it.st !== 'NL') : show === 'nl' ? it.st === 'NL' : (it.loc && roomKey(it.loc) !== rk));
+  const shown = f.slice(0, 250);
+  $('#roomList').innerHTML = f.length ? `<div class="list">${shown.map(it => `<div class="li"><div class="t" data-open="${esc(it.n)}"><b>${esc(it.n)}</b> <span class="st ${statusClass(it.st)}" style="font-size:11px">${esc(it.st || '—')}</span><div>${esc(it.d)}</div>${it.loc ? `<div>Localizado em: ${esc(it.loc)}</div>` : ''}</div>${!it.st ? `<button class="btn light" data-nl="${esc(it.n)}">NL</button>` : ''}</div>`).join('')}</div>${f.length > shown.length ? `<p class="small muted">Mostrando ${shown.length} de ${f.length}. Use o filtro.</p>` : ''}` : '<p class="muted">Nada aqui.</p>';
+  $('#roomList').querySelectorAll('[data-open]').forEach(el => el.onclick = () => { current = { it: S.byNum.get(normNum(el.dataset.open)), via: 'list' }; switchTab('scan'); renderCard(true); });
+  $('#roomList').querySelectorAll('[data-nl]').forEach(b => b.onclick = () => { const it = S.byNum.get(normNum(b.dataset.nl)); mark(it, 'NL', { loc: '' }); toast(it.n + ' → NL'); renderRoom(); });
+  const pendF = filteredRoomItems().filter(it => !it.st);
+  const bb = $('#bulkNlBtn');
+  bb.classList.toggle('hidden', !(show === 'pend' && pendF.length));
+  bb.textContent = `Marcar ${pendF.length} pendente(s) ${hasFilter() ? 'filtrados ' : ''}como NL`;
+}
+const hasFilter = () => !!($('#roomFilter').value.trim() || $('#rangeFrom').value.trim() || $('#rangeTo').value.trim());
+function bulkNl() {
+  const pend = filteredRoomItems().filter(it => !it.st);
+  const shared = /ACERVO/i.test(S.room);
+  $('#cfTitle').firstChild.textContent = 'Marcar NL em lote';
+  $('#cfBody').innerHTML = `<p>Vou marcar <b>${pend.length}</b> item(ns) de <b>${esc(S.room)}</b> como <b>NL (não localizado)</b>.</p>
+    ${shared && !hasFilter() ? '<div class="notice err">O acervo é dividido entre duas pessoas. Sem filtro de nº/texto, isto marca também a parte da outra pessoa!</div>' : ''}
+    <p class="small muted">Só faça isso depois de percorrer todo o local. Se algum aparecer depois, basta ler a etiqueta.</p>`;
+  $('#cfOk').onclick = () => { pend.forEach(it => mark(it, 'NL', { loc: '' })); $('#dlgConfirm').close(); toast(pend.length + ' marcados NL'); renderRoom(); };
+  $('#dlgConfirm').showModal();
+}
+
+/* ---------------- Histórico ---------------- */
+function renderHist() {
+  const h = S.hist.slice(0, 150);
+  $('#histList').innerHTML = h.length ? `<div class="list">${h.map((x, i) => `<div class="li"><div class="t"><b>${esc(x.num)}</b> <span class="st ${statusClass(x.status)}" style="font-size:11px">${esc(x.status)}</span> ${x.state === 'pending' ? '⏳' : x.state === 'err' ? '⚠' : '✓'}<div>${esc(x.desc)}</div><div>${new Date(x.t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${x.loc ? ' · Localizado em ' + esc(x.loc) : ''}${x.err ? ' · ' + esc(x.err) : ''}</div></div>${!x.undo && !x.isNew && x.state !== 'err' ? `<button class="btn light" data-undo="${i}">Desfazer</button>` : ''}</div>`).join('')}</div>` : '<p class="muted">Nada marcado ainda.</p>';
+  $('#histList').querySelectorAll('[data-undo]').forEach(b => b.onclick = () => undo(S.hist[+b.dataset.undo]));
+}
+
+/* ---------------- Mapa código → patrimônio ---------------- */
+async function loadMap() { try { const m = await idb.get('map'); if (m) S.map = new Map(m); } catch (e) {} renderMapInfo(); }
+function renderMapInfo() { $('#mapInfo').textContent = S.map.size ? `${S.map.size.toLocaleString('pt-BR')} códigos importados.` : 'Nenhuma tabela importada.'; }
+async function importMap(file) {
+  const txt = await file.text();
+  const m = new Map();
+  txt.split(/\r?\n/).forEach(line => { const p = line.split(/[;,\t]/).map(s => s.replace(/"/g, '').trim()); if (p.length >= 2 && /^\d+$/.test(p[0]) && /^\d+$/.test(p[1])) m.set(normNum(p[0]), normNum(p[1])); });
+  S.map = m; await idb.set('map', [...m]); renderMapInfo(); toast(`${m.size} códigos importados`);
+}
+
+/* ---------------- Render geral ---------------- */
+function setSync(t) { $('#syncTxt').textContent = t; }
+function renderSync() {
+  const n = S.queue.length;
+  const el = $('#sync');
+  el.classList.toggle('pending', n > 0 && S.online);
+  el.classList.toggle('offline', !S.online);
+  setSync(!S.online ? `Offline · ${n}` : n ? `Gravando ${n}` : 'Salvo');
+  const b = $('#qBadge'); b.textContent = n; b.classList.toggle('hidden', !n);
+}
+function renderAll() {
+  $('#roomName').textContent = S.room || 'Escolha o local';
+  renderSync();
+  if (curTab === 'room') renderRoom();
+  if (curTab === 'hist') renderHist();
+  if (current && !current.missing) renderCard();
+  const m = S.meta;
+  $('#sheetInfo').innerHTML = m.ssName ? `<b>${esc(m.ssName)}</b><div class="small muted">Aba ${esc(m.sheetName)} · ${S.items.length.toLocaleString('pt-BR')} itens${m.user ? ' · ' + esc(m.user) : ''}</div>` : 'Carregando…';
+  if (m.ssId) { $('#sheetLink').href = 'https:' + '/' + '/docs.google.com/spreadsheets/d/' + m.ssId + '/edit'; $('#xlsxLink').href = 'https:' + '/' + '/docs.google.com/spreadsheets/d/' + m.ssId + '/export?format=xlsx'; }
+  $('#verInfo').textContent = `Versão ${VERSION} · leitor: ${detector ? (detector._native ? 'nativo do Android' : 'compatível') : '—'}`;
+}
+let curTab = 'scan';
+function switchTab(t) {
+  curTab = t;
+  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['scan', 'room', 'hist', 'more'].forEach(x => $('#tab-' + x).classList.toggle('hidden', x !== t));
+  if (t === 'room') renderRoom();
+  if (t === 'hist') renderHist();
+  if (t === 'more') renderAll();
+  window.scrollTo(0, 0);
+}
+
+/* ---------------- Eventos ---------------- */
+$$('nav button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$$('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('#roomBtn').onclick = openRoom; $('#roomBtn2').onclick = openRoom;
+$('#roomSearch').oninput = drawRoomOptions;
+$('#startBtn').onclick = startCam; $('#stopBtn').onclick = stopCam;
+$('#torchBtn').onclick = async () => { try { torchOn = !torchOn; await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) { toast('Lanterna indisponível'); } };
+$('#ocrBtn').onclick = manualOcr;
+$('#photoBtn').onclick = $('#photoBtn2').onclick = () => $('#photoInput').click();
+$('#photoInput').onchange = e => { photoFlow(e.target.files[0]).catch(err => toast('Erro: ' + err.message)); e.target.value = ''; };
+function manualGo() {
+  const v = $('#manual').value.trim();
+  if (!v) return;
+  const it = S.byNum.get(normNum(v.replace(/\D/g, '') || v));
+  $('#manual').value = '';
+  if (it) showItem(it, { via: 'manual', autoOk: true }); else showMissing(normNum(v), { kind: 'tag' });
+}
+$('#manualBtn').onclick = manualGo;
+$('#manual').onkeydown = e => { if (e.key === 'Enter') manualGo(); };
+$('#searchBtn').onclick = () => openSearch({ mode: 'find' });
+$('#noTagBtn').onclick = () => openSearch({ mode: 'notag' });
+let sT; $('#searchInput').oninput = () => { clearTimeout(sT); sT = setTimeout(doSearch, 150); };
+$('#searchRoomOnly').onchange = doSearch;
+$('#newRowBtn').onclick = () => openNew({ sp: true, desc: $('#searchInput').value });
+$('#newSave').onclick = saveNew;
+let rT; ['#roomFilter', '#rangeFrom', '#rangeTo'].forEach(s => $(s).oninput = () => { clearTimeout(rT); rT = setTimeout(renderRoom, 200); });
+$('#roomShow').onchange = renderRoom;
+$('#bulkNlBtn').onclick = bulkNl;
+$('#sync').onclick = () => { if (S.queue.length) flush(); else refreshStatuses().then(() => toast('Atualizado com a planilha')); };
+$('#reloadBtn').onclick = () => fullReload(true).catch(e => toast('Erro: ' + (e.message || e), 4000));
+const optMap = { optAuto: 'auto', optBib: 'bib', optShort: 'short', optBeep: 'beep' };
+Object.entries(optMap).forEach(([id, k]) => { const el = $('#' + id); el.checked = !!S.opts[k]; el.onchange = () => { S.opts[k] = el.checked; LS.set('opts', S.opts); renderAll(); }; });
+$('#keyBtn').onclick = () => { if (askKey()) fullReload(true).catch(e => toast('Erro: ' + (e.message || e), 5000)); };
+$('#mapInput').onchange = e => e.target.files[0] && importMap(e.target.files[0]);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); refreshStatuses(); } });
+
+/* ---------------- Início ---------------- */
+(async function init() {
+  renderSync();
+  loadMap();
+  const had = await loadCache();
+  if (had) { setSync('Atualizando…'); refreshStatuses(); }
+  try { if (!had) await fullReload(true); }
+  catch (e) {
+    S.online = false; renderSync();
+    if (e.auth && askKey('Código de acesso inválido.')) { try { await fullReload(true); } catch (e2) { toast('Erro: ' + (e2.message || e2), 6000); } }
+    else toast('Não consegui carregar a planilha: ' + (e.message || e), 6000);
+  }
+  flush();
+  if (!S.room) openRoom();
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.MOCK) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
