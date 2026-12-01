@@ -280,7 +280,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 const $ = s => document.querySelector(s);
@@ -337,6 +337,7 @@ const S = {
   hist: LS.get('hist', []),         // histórico local
   map: new Map(),                   // código exemplar -> nº patrimônio (importado neste celular)
   serverMap: new Map(), mapStr: '',  // tabela do sistema da biblioteca (vem do servidor)
+  titles: {}, titlesStr: '',         // código → título|autor|pat. antigo (livros com patrimônio antigo no Pergamum)
   inflight: false, online: true, lastSync: 0
 };
 function saveQueue() { LS.set('queue', S.queue); LS.set('hist', S.hist.slice(0, 400)); renderSync(); }
@@ -365,7 +366,7 @@ function statusClass(st) { if (!st) return 'st-none'; if (/^SP/.test(st)) return
 async function loadCache() {
   try {
     const c = await idb.get('data');
-    if (c && c.items && c.map !== undefined) { setData(c); return true; } // cache antigo (sem tabela de códigos) → baixa tudo de novo
+    if (c && c.items && c.map !== undefined && c.titles !== undefined) { setData(c); return true; } // cache antigo (sem tabela de códigos) → baixa tudo de novo
   } catch (e) {}
   return false;
 }
@@ -376,6 +377,7 @@ function setData(d) {
   S.salaOptions = (d.salaOptions && d.salaOptions.length ? d.salaOptions : [...new Set(d.items.map(a => a[2]).filter(Boolean))]);
   S.items = d.items.map(toItem);
   if (d.map !== undefined) { S.mapStr = d.map || ''; S.serverMap = new Map(S.mapStr ? S.mapStr.split(',').map(x => x.split(':')) : []); }
+  if (d.titles !== undefined) { S.titlesStr = d.titles || ''; try { S.titles = S.titlesStr ? JSON.parse(S.titlesStr) : {}; } catch (e) { S.titles = {}; } }
   indexItems(); applyPendingLocal();
   renderAll();
 }
@@ -404,7 +406,7 @@ let persistT = null;
 function persistItemsSoon() {
   clearTimeout(persistT);
   persistT = setTimeout(() => {
-    const d = { items: S.items.map(it => [it.n, it.d, it.s, it.e, it.st, it.loc, it.obs, it.row]), statusOptions: S.statusOptions, salaOptions: S.salaOptions, map: S.mapStr, ...S.meta };
+    const d = { items: S.items.map(it => [it.n, it.d, it.s, it.e, it.st, it.loc, it.obs, it.row]), statusOptions: S.statusOptions, salaOptions: S.salaOptions, map: S.mapStr, titles: S.titlesStr, ...S.meta };
     idb.set('data', d).catch(() => {});
   }, 1500);
 }
@@ -551,7 +553,13 @@ function renderMissing() {
   const c = current;
   const area = $('#cardArea');
   let html = '';
-  if (c.kind === 'book') {
+  if (c.kind === 'title') {
+    html = `<div class="card"><div class="num">Livro · cód. ${esc(c.num)}</div>
+      <div class="desc"><b>${esc(c.title)}</b>${c.author ? ' · ' + esc(c.author) : ''}</div>
+      <div class="notice warn small">No Pergamum este exemplar está com patrimônio antigo${c.oldPat ? ' (' + esc(c.oldPat) + ')' : ''}, diferente do inventário. Toque no item certo (pendentes aparecem primeiro).</div>
+      ${c.cands && c.cands.length ? '<div class="list">' + c.cands.map(it => `<div class="li"><div class="t"><b>${esc(it.n)}</b> <span class="st ${statusClass(it.st)}" style="font-size:11px">${esc(it.st || '—')}</span><div>${esc(it.d)}</div><div>${esc(it.s)}</div></div><button class="btn light" data-pick="${esc(it.n)}">É este</button></div>`).join('') + '</div>' + (c.total > c.cands.length ? `<p class="small muted">Mostrando ${c.cands.length} de ${c.total}. Use a busca para refinar.</p>` : '') : '<div class="notice err small">Nenhum item do inventário com esse título.</div>'}
+      <div class="row mt"><button class="btn ghost grow" id="mTitle">Buscar</button><button class="btn light grow" id="mType">Digitar nº</button></div></div>`;
+  } else if (c.kind === 'book') {
     html = `<div class="card"><div class="num">Livro · cód. ${esc(c.num)}</div>
       <div class="notice warn">Não consegui ler o <b>N. Pat.</b> na etiqueta${c.reason ? ' (' + esc(c.reason) + ')' : ''}. Aproxime a câmera da etiqueta e toque <b>🔎 Ler N. Pat.</b>, ou digite o nº.</div>
       ${c.cands && c.cands.length ? '<div class="lbl">É algum destes?</div><div class="list">' + c.cands.map(it => `<div class="li"><div class="t"><b>${esc(it.n)}</b><div>${esc(it.d)}</div></div><button class="btn light" data-pick="${esc(it.n)}">É este</button></div>`).join('') + '</div>' : ''}
@@ -564,8 +572,12 @@ function renderMissing() {
       <button class="btn ghost block" id="mNew">Incluir linha nova com nº ${esc(c.num)}</button></div>`;
   }
   area.innerHTML = html;
-  area.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => showItem(S.byNum.get(normNum(b.dataset.pick)), { via: 'ocr', code: c.num, autoOk: true }));
-  const mt = $('#mTitle'); if (mt) mt.onclick = () => openSearch({ mode: 'find' });
+  area.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+    const it = S.byNum.get(normNum(b.dataset.pick));
+    if (c.kind === 'title' && it) { S.map.set(normNum(c.num), normNum(it.n)); idb.set('map', [...S.map]).catch(() => {}); } // lembra neste celular
+    showItem(it, { via: c.kind === 'title' ? 'map' : 'ocr', code: c.num, autoOk: true });
+  });
+  const mt = $('#mTitle'); if (mt) mt.onclick = () => { openSearch({ mode: 'find' }); if (c.title) { $('#searchInput').value = c.title; doSearch(); } };
   const my = $('#mType'); if (my) my.onclick = () => { const f = $('#manual'); f.focus(); f.scrollIntoView({ block: 'center' }); };
   const mn = $('#mNew'); if (mn) mn.onclick = () => openNew({ num: c.num, obs: 'Plaqueta não consta na lista', sp: false });
 }
@@ -586,11 +598,31 @@ async function handleCode(raw, frame, format, bbox) {
     return showMissing(normNum(mapped), { kind: 'tag', fromCode: normNum(digits) });
   }
   // 2) etiqueta da biblioteca (Code 39) = código do exemplar, não é o patrimônio → ler N. Pat. no texto
-  if (format === 'code_39' && S.opts.short) return bookFlow(normNum(digits), frame, bbox);
+  if (format === 'code_39' && S.opts.short) {
+    const code = normNum(digits);
+    if (S.titles[code]) return titleFlow(code); // patrimônio antigo no Pergamum: escolher pelo título
+    return bookFlow(code, frame, bbox);
+  }
   // 3) plaqueta de patrimônio (Code 128, ex.: 0000101797)
   const it = S.byNum.get(normNum(digits));
   if (it) return showItem(it, { via: 'scan', autoOk: true });
   return showMissing(normNum(digits), { kind: 'tag' });
+}
+function titleCandidates(title, author) {
+  const stop = new Set(['the', 'and', 'dos', 'das', 'para', 'com', 'uma', 'por', 'livro', 'del', 'los', 'las']);
+  const words = fold(title).replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !stop.has(w));
+  const aw = fold(author).replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 2)[0];
+  const find = ws => S.items.filter(it => { if (!it.k) it.k = fold(it.n + ' ' + it.d); return ws.every(w => it.k.includes(w)); });
+  let c = [];
+  for (let n = Math.min(words.length, 5); n >= 1 && !c.length; n--) c = find(words.slice(0, n));
+  if (c.length > 6 && aw) { const c2 = c.filter(it => it.k.includes(aw)); if (c2.length) c = c2; }
+  c.sort((a, b) => (!!a.st - !!b.st) || (isLib(b) - isLib(a)));
+  return c;
+}
+function titleFlow(code) {
+  const [title, author, oldPat] = String(S.titles[code]).split('|');
+  const cands = titleCandidates(title, author || '');
+  showMissing(code, { kind: 'title', title, author, oldPat, cands: cands.slice(0, 12), total: cands.length });
 }
 async function bookFlow(code, frame, bbox) {
   handling = true;
