@@ -299,9 +299,7 @@ const apiKey = () => localStorage.getItem('inv26.key') || '';
   if (m) { localStorage.setItem('inv26.key', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); }
 })();
 function askKey(msg) {
-  const k = prompt((msg ? msg + '
-
-' : '') + 'Cole o código de acesso do app (vem no link de instalação):', apiKey());
+  const k = prompt((msg ? msg + ' ' : '') + 'Cole o código de acesso do app (vem no link de instalação):', apiKey());
   if (k && k.trim()) { localStorage.setItem('inv26.key', k.trim()); return true; }
   return false;
 }
