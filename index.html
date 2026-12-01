@@ -280,7 +280,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 const $ = s => document.querySelector(s);
@@ -552,7 +552,8 @@ function renderMissing() {
     html = `<div class="card"><div class="num">Livro · cód. ${esc(c.num)}</div>
       <div class="notice warn">Não consegui ler o <b>N. Pat.</b> na etiqueta${c.reason ? ' (' + esc(c.reason) + ')' : ''}. Aproxime a câmera da etiqueta e toque <b>🔎 Ler N. Pat.</b>, ou digite o nº.</div>
       ${c.cands && c.cands.length ? '<div class="lbl">É algum destes?</div><div class="list">' + c.cands.map(it => `<div class="li"><div class="t"><b>${esc(it.n)}</b><div>${esc(it.d)}</div></div><button class="btn light" data-pick="${esc(it.n)}">É este</button></div>`).join('') + '</div>' : ''}
-      <div class="row mt"><button class="btn ghost grow" id="mTitle">Buscar pelo título</button></div></div>`;
+      <div class="row mt"><button class="btn ghost grow" id="mTitle">Buscar pelo título</button><button class="btn light grow" id="mType">Digitar N. Pat.</button></div>
+      ${c.img || c.text ? '<details class="mt small"><summary class="muted">O que o leitor viu</summary>' + (c.img ? '<img src="' + c.img + '" style="width:100%;border:1px solid var(--line);border-radius:8px;margin-top:6px">' : '') + '<pre style="white-space:pre-wrap;font-size:11px;background:#f3f5f4;padding:8px;border-radius:8px">' + esc((c.text || '').trim() || '(nenhum texto)') + '</pre></details>' : ''}</div>`;
   } else {
     html = `<div class="card"><div class="num">${esc(c.num)}</div>
       <div class="notice err">Este nº <b>não está na planilha</b>. Confira se leu/digitou certo.</div>
@@ -562,6 +563,7 @@ function renderMissing() {
   area.innerHTML = html;
   area.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => showItem(S.byNum.get(normNum(b.dataset.pick)), { via: 'ocr', code: c.num, autoOk: true }));
   const mt = $('#mTitle'); if (mt) mt.onclick = () => openSearch({ mode: 'find' });
+  const my = $('#mType'); if (my) my.onclick = () => { const f = $('#manual'); f.focus(); f.scrollIntoView({ block: 'center' }); };
   const mn = $('#mNew'); if (mn) mn.onclick = () => openNew({ num: c.num, obs: 'Plaqueta não consta na lista', sp: false });
 }
 
@@ -585,36 +587,42 @@ async function handleCode(raw, frame, format, bbox) {
 }
 async function bookFlow(code, frame, bbox) {
   handling = true;
-  camMsg(`Livro (cód. ${code}) · lendo o N. Pat. na etiqueta…`);
-  freezeShow(frame);
-  let res = null;
+  let res = null, tries = 0;
   try {
-    res = await ocrFind(frame, code, bbox);
-    for (let i = 0; !res.item && i < 3 && stream; i++) { // tenta de novo com quadros novos
-      await sleep(200);
+    if (!ocrReady) camMsg('Preparando o leitor de texto (só na 1ª vez)…');
+    await getOcr();
+    const t0 = Date.now();
+    while (true) {
+      tries++;
+      camMsg('Livro ' + code + ' · lendo o N. Pat.… mantenha a etiqueta na mira');
+      const r = await ocrQuick(frame, code, bbox);
+      if (r.item) { res = r; break; }
+      if (!res || (r.cands || []).length >= (res.cands || []).length) res = r;
+      if (!stream || tries >= 4 || Date.now() - t0 > 5000) break;
       const f = grabFrame();
       if (!f) break;
-      freezeShow(f);
       const p = pickCode(await detectAny(f));
-      const r2 = await ocrFind(f, code, p && p.bbox);
-      if (r2.item || (r2.cands && r2.cands.length)) { res = r2; break; }
+      frame = f; bbox = p && p.format === 'code_39' ? p.bbox : null;
     }
   } catch (e) { res = { reason: 'erro no leitor de texto: ' + (e.message || e) }; }
-  freezeHide();
   handling = false;
   camMsg('');
+  lastCode = String(code); lastCodeAt = Date.now() - 1500;
   if (res && res.item) return showItem(res.item, { via: 'ocr', code, autoOk: true });
-  showMissing(code, { kind: 'book', reason: res && res.reason, cands: res && res.cands });
+  showMissing(code, { kind: 'book', reason: res && res.reason, cands: res && res.cands, text: res && res.text, img: res && res.img ? res.img.toDataURL('image/jpeg', .7) : '' });
 }
 
 /* ---------------- OCR (Tesseract) ---------------- */
-let ocrWorkerP = null;
+let ocrWorkerP = null, ocrReady = false;
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('falha ao carregar ' + src)); document.head.appendChild(s); }); }
 function getOcr() {
   if (!ocrWorkerP) ocrWorkerP = (async () => {
     if (!window.Tesseract) await loadScript(TESS_URL);
-    const w = await Tesseract.createWorker('eng');
-    await w.setParameters({ tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+    const w = await Tesseract.createWorker('eng', 1, {
+      logger: m => { if (!ocrReady && handling && m && /loading|initializ/i.test(m.status || '')) camMsg('Baixando o leitor de texto (só na 1ª vez)… ' + Math.round((m.progress || 0) * 100) + '%'); }
+    });
+    await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1', user_defined_dpi: '300' });
+    ocrReady = true;
     return w;
   })().catch(e => { ocrWorkerP = null; throw e; });
   return ocrWorkerP;
@@ -672,21 +680,61 @@ function otsuCanvas(src, crop, target) { // recorte → escala → preto e branc
   g.putImageData(im, 0, 0);
   return cv;
 }
+function labelCrop(frame, bbox) { // área da etiqueta: logo abaixo das barras (nº do exemplar, Ac., "Ex.1 N. Pat.:")
+  const W = frame.width, H = frame.height;
+  if (bbox && bbox.width > 40) {
+    const bw = bbox.width, bh = bbox.height;
+    const x0 = Math.max(0, bbox.x - .25 * bw), x1 = Math.min(W, bbox.x + 1.25 * bw);
+    const y0 = Math.max(0, bbox.y + .8 * bh), y1 = Math.min(H, bbox.y + bh + Math.max(3 * bh, .3 * bw));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  return { x: Math.round(W * .08), y: Math.round(H * .22), w: Math.round(W * .84), h: Math.round(H * .56) }; // área da mira
+}
+async function ocrQuick(frame, exclude, bbox) { // ~1 s por tentativa
+  if (!frame) return { reason: 'sem imagem' };
+  const w = await getOcr();
+  const crop = labelCrop(frame, bbox);
+  if (crop.w < 20 || crop.h < 10) return { reason: 'etiqueta muito pequena na imagem' };
+  const target = Math.max(800, Math.min(1400, crop.w * 2.5));
+  const cv1 = otsuCanvas(frame, crop, target);
+  const t1 = await ocrText(w, cv1, '6');
+  const r1 = Object.assign(parsePat(t1, exclude), { text: t1, img: cv1 });
+  if (r1.item) return r1;
+  const t2 = await ocrText(w, prepCanvas(frame, crop), '6');
+  const r2 = Object.assign(parsePat(t2, exclude), { text: t1 + '\n---\n' + t2, img: cv1 });
+  if (r2.item) return r2;
+  const t3 = await ocrText(w, adaptiveCanvas(frame, crop, target, 15), '6');
+  const r3 = Object.assign(parsePat(t3, exclude), { text: r2.text + '\n---\n' + t3, img: cv1 });
+  if (r3.item) return r3;
+  const best = [r1, r2, r3].reduce((a, b) => ((b.cands || []).length > (a.cands || []).length ? b : a));
+  return Object.assign(best, { text: r3.text, img: cv1 });
+}
+function adaptiveCanvas(src, crop, target, C) { // preto e branco pela média local (luz irregular, texto apagado)
+  const sc = target / crop.w, W = Math.round(crop.w * sc), H = Math.round(crop.h * sc);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
+  g.drawImage(src, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
+  const im = g.getImageData(0, 0, W, H), d = im.data, Y = new Float32Array(W * H), I = new Float64Array((W + 1) * (H + 1));
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) Y[j] = .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2];
+  for (let y = 1; y <= H; y++) { let row = 0; for (let x = 1; x <= W; x++) { row += Y[(y - 1) * W + x - 1]; I[y * (W + 1) + x] = I[(y - 1) * (W + 1) + x] + row; } }
+  const r = Math.max(8, Math.round(H / 12));
+  for (let y = 0; y < H; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+      const m = (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((y1 - y0) * (x1 - x0));
+      const k = (y * W + x) * 4; d[k] = d[k + 1] = d[k + 2] = Y[y * W + x] < m - C ? 0 : 255;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return cv;
+}
 async function ocrText(w, cv, psm) { await w.setParameters({ tessedit_pageseg_mode: psm }); return (await w.recognize(cv)).data.text || ''; }
 async function ocrFind(frame, exclude, bbox) {
   if (!frame) return { reason: 'sem imagem' };
   const w = await getOcr();
-  if (bbox && bbox.width > 40) { // faixa logo abaixo do código de barras: nº do exemplar, Ac. e "Ex.1 N. Pat.:"
-    const bw = bbox.width, bh = bbox.height;
-    const x = Math.max(0, bbox.x - .15 * bw), y = Math.min(frame.height - 10, bbox.y + bh);
-    const crop = { x, y, w: Math.min(frame.width - x, bw * 1.3), h: Math.min(frame.height - y, Math.max(bh * 2.6, bw * .22)) };
-    if (crop.w > 20 && crop.h > 10) {
-      let r = parsePat(await ocrText(w, otsuCanvas(frame, crop, 1000), '6'), exclude);
-      if (r.item) return r;
-      const r2 = parsePat(await ocrText(w, prepCanvas(frame, crop), '6'), exclude);
-      if (r2.item) return r2;
-    }
-  }
+  const q = await ocrQuick(frame, exclude, bbox);
+  if (q.item) return q;
   const cv = prepCanvas(frame);
   await w.setParameters({ tessedit_pageseg_mode: '11' });
   const { data } = await w.recognize(cv);
@@ -698,6 +746,7 @@ async function ocrFind(frame, exclude, bbox) {
     const r2 = parsePat(d2.text || '', exclude);
     if (r2.item || (r2.cands && r2.cands.length > (r.cands || []).length)) r = r2;
   }
+  if (!r.item) { r.text = q.text; r.img = q.img; }
   return r;
 }
 
@@ -805,13 +854,14 @@ function freezeHide() { $('#freeze').classList.add('hidden'); }
 async function manualOcr() {
   const frame = grabFrame();
   if (!frame) return;
-  handling = true; freezeShow(frame); camMsg('Lendo o texto da etiqueta…');
+  handling = true; camMsg('Lendo o texto da etiqueta…');
   try {
-    const r = await ocrFind(frame, '');
+    const p = pickCode(await detectAny(frame));
+    const r = await ocrFind(frame, p ? normNum(p.v.replace(/\D/g, '')) : '', p && p.bbox);
     if (r.item) showItem(r.item, { via: 'ocr', autoOk: true });
-    else showMissing('?', { kind: 'book', reason: r.reason, cands: r.cands });
+    else showMissing('?', { kind: 'book', reason: r.reason, cands: r.cands, text: r.text, img: r.img ? r.img.toDataURL('image/jpeg', .7) : '' });
   } catch (e) { toast('Erro no leitor de texto: ' + (e.message || e), 4000); }
-  freezeHide(); camMsg(''); handling = false;
+  camMsg(''); handling = false;
 }
 async function photoFlow(file) {
   if (!file) return;
@@ -983,7 +1033,7 @@ function renderAll() {
   const m = S.meta;
   $('#sheetInfo').innerHTML = m.ssName ? `<b>${esc(m.ssName)}</b><div class="small muted">Aba ${esc(m.sheetName)} · ${S.items.length.toLocaleString('pt-BR')} itens${m.user ? ' · ' + esc(m.user) : ''}</div>` : 'Carregando…';
   if (m.ssId) { $('#sheetLink').href = 'https:' + '/' + '/docs.google.com/spreadsheets/d/' + m.ssId + '/edit'; $('#xlsxLink').href = 'https:' + '/' + '/docs.google.com/spreadsheets/d/' + m.ssId + '/export?format=xlsx'; }
-  $('#verInfo').textContent = `Versão ${VERSION} · leitor: ${detector ? (detector._native ? 'nativo do Android' : 'compatível') : '—'}`;
+  $('#verInfo').textContent = `Versão ${VERSION} · código de barras: ${detector ? (detector._native ? 'nativo do Android' : 'compatível') : '—'} · leitor de texto: ${ocrReady ? 'pronto' : 'carregando'}`;
 }
 let curTab = 'scan';
 function switchTab(t) {
@@ -1046,6 +1096,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { fl
   }
   flush();
   if (!S.room) openRoom();
+  setTimeout(() => getOcr().then(renderAll).catch(() => {}), 2000); // baixa o leitor de texto em segundo plano
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.MOCK) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
