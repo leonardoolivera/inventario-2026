@@ -203,7 +203,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
     <label class="switch mt"><div>Som e vibração</div><input type="checkbox" id="optBeep"></label>
     <div class="lbl">Tabela código de barras → nº patrimônio (opcional)</div>
     <div class="card small">
-      Se o sistema da biblioteca exportar uma lista <b>código do exemplar ; nº patrimônio</b> (CSV), importe aqui. Aí o livro é reconhecido só pelo código de barras, sem leitura do texto.
+      O app já tem a tabela exportada do sistema da biblioteca: esses livros são reconhecidos só pelo código de barras. Livros que não estão nela usam a leitura do N. Pat. Para acrescentar códigos, importe um CSV <b>código do exemplar ; nº patrimônio</b>.
       <div class="row mt"><input type="file" id="mapInput" accept=".csv,.txt,text/csv,text/plain" class="field"></div>
       <div class="mt muted" id="mapInfo"></div>
     </div>
@@ -280,7 +280,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 const $ = s => document.querySelector(s);
@@ -335,7 +335,8 @@ const S = {
   opts: Object.assign({ auto: true, bib: true, short: true, beep: true }, LS.get('opts', {})),
   queue: LS.get('queue', []),       // ops ainda não gravadas
   hist: LS.get('hist', []),         // histórico local
-  map: new Map(),                   // código exemplar -> nº patrimônio
+  map: new Map(),                   // código exemplar -> nº patrimônio (importado neste celular)
+  serverMap: new Map(), mapStr: '',  // tabela do sistema da biblioteca (vem do servidor)
   inflight: false, online: true, lastSync: 0
 };
 function saveQueue() { LS.set('queue', S.queue); LS.set('hist', S.hist.slice(0, 400)); renderSync(); }
@@ -364,7 +365,7 @@ function statusClass(st) { if (!st) return 'st-none'; if (/^SP/.test(st)) return
 async function loadCache() {
   try {
     const c = await idb.get('data');
-    if (c && c.items) { setData(c); return true; }
+    if (c && c.items && c.map !== undefined) { setData(c); return true; } // cache antigo (sem tabela de códigos) → baixa tudo de novo
   } catch (e) {}
   return false;
 }
@@ -374,6 +375,7 @@ function setData(d) {
   const salas = new Set(d.salaOptions || []);
   S.salaOptions = (d.salaOptions && d.salaOptions.length ? d.salaOptions : [...new Set(d.items.map(a => a[2]).filter(Boolean))]);
   S.items = d.items.map(toItem);
+  if (d.map !== undefined) { S.mapStr = d.map || ''; S.serverMap = new Map(S.mapStr ? S.mapStr.split(',').map(x => x.split(':')) : []); }
   indexItems(); applyPendingLocal();
   renderAll();
 }
@@ -402,7 +404,7 @@ let persistT = null;
 function persistItemsSoon() {
   clearTimeout(persistT);
   persistT = setTimeout(() => {
-    const d = { items: S.items.map(it => [it.n, it.d, it.s, it.e, it.st, it.loc, it.obs, it.row]), statusOptions: S.statusOptions, salaOptions: S.salaOptions, ...S.meta };
+    const d = { items: S.items.map(it => [it.n, it.d, it.s, it.e, it.st, it.loc, it.obs, it.row]), statusOptions: S.statusOptions, salaOptions: S.salaOptions, map: S.mapStr, ...S.meta };
     idb.set('data', d).catch(() => {});
   }, 1500);
 }
@@ -511,6 +513,7 @@ function renderCard(flash) {
   let note = '';
   if (current.autoMarked) note = `<div class="notice ok">✓ <b>BOM</b> gravado${it.loc ? ' · LOCALIZADO EM ' + esc(it.loc) : ''}. Se não for BOM, toque RE ou IR.</div>`;
   else if (current.was && current.was !== 'NL' && it.st === current.was) note = `<div class="notice warn">Este item já estava conferido como <b>${esc(current.was)}</b>. Só mude se for o caso.</div>`;
+  if (current.via === 'map') note += `<div class="notice ok small">Livro pelo código do exemplar ${esc(current.code)} → N. Pat. ${esc(it.n)}.</div>`;
   if (current.via === 'ocr') note += `<div class="notice ok small">Reconhecido pelo texto da etiqueta (N. Pat.)${current.code ? ' · código do exemplar ' + esc(current.code) : ''}. Confira o nº.</div>`;
   const base = sp ? ['SP - BOM', 'SP - RE', 'SP - IR'] : ['BOM', 'RE', 'IR'];
   const lab = { BOM: 'Bom', RE: 'Recuperável', IR: 'Irrecuperável' };
@@ -556,7 +559,7 @@ function renderMissing() {
       ${c.img || c.text ? '<details class="mt small"><summary class="muted">O que o leitor viu</summary>' + (c.img ? '<img src="' + c.img + '" style="width:100%;border:1px solid var(--line);border-radius:8px;margin-top:6px">' : '') + '<pre style="white-space:pre-wrap;font-size:11px;background:#f3f5f4;padding:8px;border-radius:8px">' + esc((c.text || '').trim() || '(nenhum texto)') + '</pre></details>' : ''}</div>`;
   } else {
     html = `<div class="card"><div class="num">${esc(c.num)}</div>
-      <div class="notice err">Este nº <b>não está na planilha</b>. Confira se leu/digitou certo.</div>
+      <div class="notice err">${c.fromCode ? 'O livro de código ' + esc(c.fromCode) + ' tem N. Pat. ' + esc(c.num) + ', mas esse nº <b>não está na planilha</b> do inventário.' : 'Este nº <b>não está na planilha</b>. Confira se leu/digitou certo.'}</div>
       <p class="small muted">Se a plaqueta existe mas o bem não consta na lista, você pode incluir uma linha nova no fim da planilha.</p>
       <button class="btn ghost block" id="mNew">Incluir linha nova com nº ${esc(c.num)}</button></div>`;
   }
@@ -575,9 +578,13 @@ async function handleCode(raw, frame, format, bbox) {
   lastCode = raw; lastCodeAt = now;
   const digits = String(raw).replace(/\D/g, '');
   if (!digits) { toast('Código sem números: ' + raw); return; }
-  // 1) tabela importada código → patrimônio
-  const mapped = S.map.get(digits) || S.map.get(normNum(digits));
-  if (mapped && S.byNum.get(normNum(mapped))) return showItem(S.byNum.get(normNum(mapped)), { via: 'scan', code: digits, autoOk: true });
+  // 1) tabela código do exemplar → nº patrimônio (sistema da biblioteca)
+  const mapped = S.map.get(normNum(digits)) || S.serverMap.get(normNum(digits));
+  if (mapped) {
+    const it = S.byNum.get(normNum(mapped));
+    if (it) return showItem(it, { via: 'map', code: normNum(digits), autoOk: true });
+    return showMissing(normNum(mapped), { kind: 'tag', fromCode: normNum(digits) });
+  }
   // 2) etiqueta da biblioteca (Code 39) = código do exemplar, não é o patrimônio → ler N. Pat. no texto
   if (format === 'code_39' && S.opts.short) return bookFlow(normNum(digits), frame, bbox);
   // 3) plaqueta de patrimônio (Code 128, ex.: 0000101797)
@@ -1006,7 +1013,7 @@ function renderHist() {
 
 /* ---------------- Mapa código → patrimônio ---------------- */
 async function loadMap() { try { const m = await idb.get('map'); if (m) S.map = new Map(m); } catch (e) {} renderMapInfo(); }
-function renderMapInfo() { $('#mapInfo').textContent = S.map.size ? `${S.map.size.toLocaleString('pt-BR')} códigos importados.` : 'Nenhuma tabela importada.'; }
+function renderMapInfo() { $('#mapInfo').textContent = `Tabela do sistema da biblioteca: ${S.serverMap.size.toLocaleString('pt-BR')} códigos. ` + (S.map.size ? `Importados neste celular: ${S.map.size.toLocaleString('pt-BR')}.` : ''); }
 async function importMap(file) {
   const txt = await file.text();
   const m = new Map();
@@ -1033,6 +1040,7 @@ function renderAll() {
   const m = S.meta;
   $('#sheetInfo').innerHTML = m.ssName ? `<b>${esc(m.ssName)}</b><div class="small muted">Aba ${esc(m.sheetName)} · ${S.items.length.toLocaleString('pt-BR')} itens${m.user ? ' · ' + esc(m.user) : ''}</div>` : 'Carregando…';
   if (m.ssId) { $('#sheetLink').href = 'https:' + '/' + '/docs.google.com/spreadsheets/d/' + m.ssId + '/edit'; $('#xlsxLink').href = 'https:' + '/' + '/docs.google.com/spreadsheets/d/' + m.ssId + '/export?format=xlsx'; }
+  renderMapInfo();
   $('#verInfo').textContent = `Versão ${VERSION} · código de barras: ${detector ? (detector._native ? 'nativo do Android' : 'compatível') : '—'} · leitor de texto: ${ocrReady ? 'pronto' : 'carregando'}`;
 }
 let curTab = 'scan';
