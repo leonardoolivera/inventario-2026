@@ -292,7 +292,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.6.1';
+const VERSION = '1.6.2';
 const DATA_VERSION = 3; // muda quando o formato das tabelas do servidor muda
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
@@ -616,6 +616,17 @@ function pend(code, tipo, info) {
   enqueue({ type: 'pend', code: k, tipo, info, loc: S.room || '' }, { num: k, desc: 'Pendência: ' + tipo, status: 'pendência', isNew: true });
 }
 
+// Livro do Pergamum lido, com itens possíveis no SUAP, mas nenhum escolhido: vira pendência quando você passa para o próximo
+function flushUnchosen(nextNum) {
+  const c = current;
+  if (!c || !c.missing || c.kind !== 'title' || !c.cands || !c.cands.length || c.flushed) return;
+  if (nextNum && c.cands.some(it => normNum(it.n) === normNum(nextNum))) return; // digitou o nº de um dos candidatos
+  c.flushed = true;
+  pend(c.num, 'Lido, item do SUAP não escolhido',
+    (c.title || '') + (c.author ? ' · ' + c.author : '') + (c.chamada ? ' · estante ' + c.chamada : '') +
+    ' · possíveis nº: ' + c.cands.slice(0, 8).map(it => it.n).join(', ') + (c.total > 8 ? '…' : ''));
+}
+
 /* ---------------- Código lido ---------------- */
 let lastCode = '', lastCodeAt = 0, handling = false;
 async function handleCode(raw, frame, format, bbox) {
@@ -624,6 +635,7 @@ async function handleCode(raw, frame, format, bbox) {
   lastCode = raw; lastCodeAt = now;
   const digits = String(raw).replace(/\D/g, '');
   if (!digits) { toast('Código sem números: ' + raw); return; }
+  flushUnchosen();
   if (!S.items.length || !S.serverMap.size) { lastCode = ''; toast('Carregando a planilha, aguarde uns segundos e leia de novo…', 3500); beep(false); return; }
   // 1) tabela código do exemplar → nº patrimônio (sistema da biblioteca)
   const mapped = S.map.get(normNum(digits)) || S.serverMap.get(normNum(digits));
@@ -1183,6 +1195,7 @@ function manualGo() {
   const v = $('#manual').value.trim();
   if (!v) return;
   const it = S.byNum.get(normNum(v.replace(/\D/g, '') || v));
+  flushUnchosen(v.replace(/\D/g, '') || v);
   $('#manual').value = '';
   if (it) showItem(it, { via: 'manual', autoOk: true }); else showMissing(normNum(v), { kind: 'tag' });
 }
