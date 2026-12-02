@@ -292,7 +292,8 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
+const DATA_VERSION = 3; // muda quando o formato das tabelas do servidor muda
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 const $ = s => document.querySelector(s);
@@ -355,7 +356,7 @@ const S = {
 };
 function saveQueue() { LS.set('queue', S.queue); LS.set('hist', S.hist.slice(0, 400)); renderSync(); }
 
-function toItem(a) { return { n: a[0], d: a[1], s: a[2], e: a[3], st: a[4], loc: a[5], obs: a[6], row: a[7], k: null }; }
+function toItem(a) { const m = String(a[1] || '').match(/\[Pergamum: exemplar (\d+);/); return { n: a[0], d: a[1], s: a[2], e: a[3], st: a[4], loc: a[5], obs: a[6], row: a[7], k: null, code: m ? m[1] : '' }; }
 function indexItems() {
   S.byNum = new Map();
   for (const it of S.items) { const k = normNum(it.n); if (k && !S.byNum.has(k)) S.byNum.set(k, it); }
@@ -363,6 +364,7 @@ function indexItems() {
 function applyPendingLocal() { // reaplica ops locais ainda não gravadas por cima dos dados do servidor
   for (const op of S.queue) if (op.type === 'set') { const it = S.byNum.get(normNum(op.num)); if (it) { it.st = op.status; it.loc = op.loc; it.obs = op.obs; } }
 }
+const titleInfo = code => { const [title, author, oldPat, modo, chamada] = String(S.titles[code] || '').split('|'); return { title, author, oldPat, modo, chamada }; };
 const isLib = it => /BIBLIO/i.test(it.s) || /^LIVRO/i.test(it.d);
 function roomKey(s) {
   s = String(s || '').trim();
@@ -379,7 +381,7 @@ function statusClass(st) { if (!st) return 'st-none'; if (/^SP/.test(st)) return
 async function loadCache() {
   try {
     const c = await idb.get('data');
-    if (c && c.items && c.map !== undefined && c.titles !== undefined) { setData(c); return true; } // cache antigo (sem tabela de códigos) → baixa tudo de novo
+    if (c && c.items && c.dv === DATA_VERSION) { setData(c); return true; } // cache de versão anterior → baixa tudo de novo // cache antigo (sem tabela de códigos) → baixa tudo de novo
   } catch (e) {}
   return false;
 }
@@ -399,7 +401,7 @@ async function fullReload(showToast) {
   const t = await call('getData');
   const d = JSON.parse(t);
   setData(d);
-  idb.set('data', d).catch(() => {});
+  idb.set('data', Object.assign({ dv: DATA_VERSION }, d)).catch(() => {});
   S.lastSync = Date.now(); S.online = true; renderSync();
   if (showToast) toast(`Planilha carregada: ${S.items.length.toLocaleString('pt-BR')} itens`);
 }
@@ -419,7 +421,7 @@ let persistT = null;
 function persistItemsSoon() {
   clearTimeout(persistT);
   persistT = setTimeout(() => {
-    const d = { items: S.items.map(it => [it.n, it.d, it.s, it.e, it.st, it.loc, it.obs, it.row]), statusOptions: S.statusOptions, salaOptions: S.salaOptions, map: S.mapStr, titles: S.titlesStr, ...S.meta };
+    const d = { items: S.items.map(it => [it.n, it.d, it.s, it.e, it.st, it.loc, it.obs, it.row]), statusOptions: S.statusOptions, salaOptions: S.salaOptions, map: S.mapStr, titles: S.titlesStr, ...S.meta, dv: DATA_VERSION };
     idb.set('data', d).catch(() => {});
   }, 1500);
 }
@@ -473,7 +475,15 @@ window.addEventListener('online', () => flush());
 
 /* ---------------- Marcar ---------------- */
 function mark(it, status, opts = {}) {
-  if (!it || it.n === '(sem nº)') return;
+  if (!it) return;
+  if (it.n === '(sem nº)') {
+    if (!it.code) return;
+    if (!/^SP/.test(status)) status = 'SP - ' + status;
+    const prev = { st: it.st, loc: it.loc, obs: it.obs };
+    it.st = status; it.obs = opts.obs !== undefined ? opts.obs : it.obs;
+    enqueue({ type: 'setNew', code: it.code, status, loc: it.loc, obs: it.obs, acao: opts.acao || 'marcou' }, { num: it.n, desc: it.d, status, loc: it.loc, prev });
+    return;
+  }
   const prev = { st: it.st, loc: it.loc, obs: it.obs };
   const loc = opts.loc !== undefined ? opts.loc : (status === 'NL' ? it.loc : locFor(it));
   const obs = opts.obs !== undefined ? opts.obs : it.obs;
@@ -529,11 +539,13 @@ function renderCard(flash) {
   let note = '';
   if (current.autoMarked) note = `<div class="notice ok">✓ <b>BOM</b> gravado${it.loc ? ' · LOCALIZADO EM ' + esc(it.loc) : ''}. Se não for BOM, toque RE ou IR.</div>`;
   else if (current.was && current.was !== 'NL' && it.st === current.was) note = `<div class="notice warn">Este item já estava conferido como <b>${esc(current.was)}</b>. Só mude se for o caso.</div>`;
-  if (current.via === 'map') note += `<div class="notice ok small">Livro pelo código do exemplar ${esc(current.code)} → N. Pat. ${esc(it.n)}.</div>`;
+  if (current.autoNew) note += `<div class="notice ok">✓ Não existe no SUAP: incluído como <b>linha nova</b> no fim da planilha, com <b>SP - BOM</b>. Se não for BOM, toque SP - RE ou SP - IR.</div>`;
+  else if (current.via === 'map') note += `<div class="notice ok small">Livro pelo código do exemplar ${esc(current.code)} → N. Pat. ${esc(it.n)}.</div>`;
   if (current.via === 'ocr') note += `<div class="notice ok small">Reconhecido pelo texto da etiqueta (N. Pat.)${current.code ? ' · código do exemplar ' + esc(current.code) : ''}. Confira o nº.</div>`;
   const base = sp ? ['SP - BOM', 'SP - RE', 'SP - IR'] : ['BOM', 'RE', 'IR'];
   const lab = { BOM: 'Bom', RE: 'Recuperável', IR: 'Irrecuperável' };
-  const newRow = it.n === '(sem nº)';
+  const newRow = it.n === '(sem nº)' && !it.code;
+  if (it.code && it.n === '(sem nº)') current.sp = true;
   area.innerHTML = `
   <div class="card ${flash ? 'flash' : ''}">
     <div class="row" style="align-items:center;justify-content:space-between">
@@ -544,7 +556,7 @@ function renderCard(flash) {
     <div class="meta">
       <span class="chip">Sala: ${esc(it.s || '—')}</span>
       <span class="chip">Estado: ${esc(it.e || '—')}</span>
-      ${it.loc ? `<span class="chip warn">Localizado em: ${esc(it.loc)}${newRow ? '' : ' <button id="clearLoc" title="Não é outra sala">✕</button>'}</span>` : (other ? `<span class="chip warn">De outra sala</span>` : '')}
+      ${it.loc ? `<span class="chip warn">Localizado em: ${esc(it.loc)}${it.n === '(sem nº)' ? '' : ' <button id="clearLoc" title="Não é outra sala">✕</button>'}</span>` : (other ? `<span class="chip warn">De outra sala</span>` : '')}
     </div>
     ${note}
     ${newRow ? '<div class="notice warn small">Linha nova (sem nº): para alterar, edite direto na planilha.</div>' : `
@@ -569,7 +581,7 @@ function renderMissing() {
   let html = '';
   if (c.kind === 'title') {
     html = `<div class="card"><div class="num">Livro · cód. ${esc(c.num)}</div>
-      <div class="desc"><b>${esc(c.title)}</b>${c.author ? ' · ' + esc(c.author) : ''}</div>
+      <div class="desc"><b>${esc(c.title)}</b>${c.author ? ' · ' + esc(c.author) : ''}${c.chamada ? '<br><span class="small muted">Estante: ' + esc(c.chamada) + '</span>' : ''}</div>
       <div class="notice warn small">No Pergamum este exemplar está com patrimônio antigo${c.oldPat ? ' (' + esc(c.oldPat) + ')' : ''}, diferente do inventário. Toque no item certo (pendentes aparecem primeiro).</div>
       ${c.cands && c.cands.length ? '<div class="list">' + c.cands.map(it => `<div class="li"><div class="t"><b>${esc(it.n)}</b> <span class="st ${statusClass(it.st)}" style="font-size:11px">${esc(it.st || '—')}</span><div>${esc(it.d)}</div><div>${esc(it.s)}</div></div><button class="btn light" data-pick="${esc(it.n)}">É este</button></div>`).join('') + '</div>' + (c.total > c.cands.length ? `<p class="small muted">Mostrando ${c.cands.length} de ${c.total}. Use a busca para refinar.</p>` : '') : '<div class="notice err small">Nenhum item do inventário com esse título.</div>'}
       <div class="row mt"><button class="btn ghost grow" id="mTitle">Buscar</button><button class="btn light grow" id="mType">Digitar nº</button></div></div>`;
@@ -596,6 +608,14 @@ function renderMissing() {
   const mn = $('#mNew'); if (mn) mn.onclick = () => openNew({ num: c.num, obs: 'Plaqueta não consta na lista', sp: false });
 }
 
+/* ---------------- Pendências automáticas ---------------- */
+function pend(code, tipo, info) {
+  const k = String(code), sent = LS.get('pendSent', {});
+  if (sent[k] && Date.now() - sent[k] < 12 * 3600e3) return; // mesma etiqueta lida de novo: não repete
+  sent[k] = Date.now(); LS.set('pendSent', sent);
+  enqueue({ type: 'pend', code: k, tipo, info, loc: S.room || '' }, { num: k, desc: 'Pendência: ' + tipo, status: 'pendência', isNew: true });
+}
+
 /* ---------------- Código lido ---------------- */
 let lastCode = '', lastCodeAt = 0, handling = false;
 async function handleCode(raw, frame, format, bbox) {
@@ -609,6 +629,7 @@ async function handleCode(raw, frame, format, bbox) {
   if (mapped) {
     const it = S.byNum.get(normNum(mapped));
     if (it) return showItem(it, { via: 'map', code: normNum(digits), autoOk: true });
+    pend(normNum(digits), 'Código do Pergamum aponta para patrimônio fora da planilha', 'N. Pat. ' + normNum(mapped));
     return showMissing(normNum(mapped), { kind: 'tag', fromCode: normNum(digits) });
   }
   // 2) etiqueta da biblioteca (Code 39) = código do exemplar, não é o patrimônio → ler N. Pat. no texto
@@ -620,6 +641,7 @@ async function handleCode(raw, frame, format, bbox) {
   // 3) plaqueta de patrimônio (Code 128, ex.: 0000101797)
   const it = S.byNum.get(normNum(digits));
   if (it) return showItem(it, { via: 'scan', autoOk: true });
+  pend(normNum(digits), 'Plaqueta lida não está na planilha', format || '');
   return showMissing(normNum(digits), { kind: 'tag' });
 }
 function titleCandidates(title, author) {
@@ -634,9 +656,24 @@ function titleCandidates(title, author) {
   return c;
 }
 function titleFlow(code) {
-  const [title, author, oldPat] = String(S.titles[code]).split('|');
+  const { title, author, oldPat, modo, chamada } = titleInfo(code);
+  const existing = S.items.find(it => it.code === code);
+  if (existing) return showItem(existing, { via: 'map', code, autoOk: false });
   const cands = titleCandidates(title, author || '');
-  showMissing(code, { kind: 'title', title, author, oldPat, cands: cands.slice(0, 12), total: cands.length });
+  if (!cands.length && S.opts.auto) return autoNewRow(code);
+  showMissing(code, { kind: 'title', title, author, oldPat, chamada, cands: cands.slice(0, 12), total: cands.length });
+}
+function autoNewRow(code) {
+  const { title, author, oldPat, modo, chamada } = titleInfo(code);
+  if (!S.room) { toast('Escolha o local para incluir o livro', 3500); openRoom(); showMissing(code, { kind: 'title', title, author, oldPat, chamada, cands: [], total: 0 }); return; }
+  const desc = 'LIVRO: ' + title + (author ? '. ' + author : '') + '. [Pergamum: exemplar ' + code + '; pat. antigo ' + (oldPat || '-') + '; ' + (modo || '-') + '; chamada ' + (chamada || '-') + ']';
+  const obs = 'Sem patrimônio no SUAP. Etiqueta do Pergamum ' + code + (oldPat ? ' (pat. antigo ' + oldPat + ')' : '');
+  const it = { n: '(sem nº)', d: desc, s: '', e: '', st: 'SP - BOM', loc: S.room, obs, row: 0, code };
+  S.items.push(it);
+  enqueue({ type: 'new', code, desc, status: it.st, loc: S.room, obs, acao: 'linha nova automática' }, { num: it.n, desc, status: it.st, loc: S.room, isNew: true });
+  current = { it, via: 'new', sp: true, autoNew: true };
+  beep(true); renderCard(true);
+  toast('Incluído como linha nova (SP - BOM)', 3000);
 }
 async function bookFlow(code, frame, bbox) {
   handling = true;
@@ -662,6 +699,7 @@ async function bookFlow(code, frame, bbox) {
   camMsg('');
   lastCode = String(code); lastCodeAt = Date.now() - 1500;
   if (res && res.item) return showItem(res.item, { via: 'ocr', code, autoOk: true });
+  pend(code, 'Livro fora da tabela do Pergamum e N. Pat. não lido', ((res && res.text) || '').replace(/\s+/g, ' ').trim().slice(0, 200));
   showMissing(code, { kind: 'book', reason: res && res.reason, cands: res && res.cands, text: res && res.text, img: res && res.img ? res.img.toDataURL('image/jpeg', .7) : '' });
 }
 
@@ -804,7 +842,7 @@ async function ocrFind(frame, exclude, bbox) {
 }
 
 /* ---------------- Câmera e leitor ---------------- */
-let stream = null, track = null, detector = null, loopOn = false, torchOn = false;
+let stream = null, track = null, detector = null, loopOn = false, torchOn = false, loopN = 0;
 const video = $('#video');
 async function getDetector() {
   if (detector) return detector;
@@ -879,13 +917,26 @@ async function detectAny(src) { // quadro inteiro; se falhar, só a área da mir
   const ox = Math.round(w * .08), oy = Math.round(h * .22);
   c.getContext('2d').drawImage(src, ox, oy, cw, ch, 0, 0, c.width, c.height);
   try { codes = await det.detect(c); } catch (e) {}
+  if (!codes || !codes.length) { // imagem inteira reduzida: ajuda quando a etiqueta está perto demais e as barras ficam borradas
+    for (const t of [1000, 640]) {
+      if (w <= t) continue;
+      const r = document.createElement('canvas'), f = t / w;
+      r.width = t; r.height = Math.round(h * f);
+      r.getContext('2d').drawImage(src, 0, 0, r.width, r.height);
+      let c2 = [];
+      try { c2 = await det.detect(r); } catch (e) {}
+      if (c2 && c2.length) return c2.map(k => ({ rawValue: k.rawValue, format: k.format, boundingBox: k.boundingBox && { x: k.boundingBox.x / f, y: k.boundingBox.y / f, width: k.boundingBox.width / f, height: k.boundingBox.height / f } }));
+    }
+  }
   return (codes || []).map(k => ({ rawValue: k.rawValue, format: k.format, boundingBox: k.boundingBox && { x: ox + k.boundingBox.x / sc, y: oy + k.boundingBox.y / sc, width: k.boundingBox.width / sc, height: k.boundingBox.height / sc } }));
 }
 async function scanLoop() {
   while (loopOn) {
     if (!handling && video.readyState >= 2 && !document.hidden) {
       try {
-        const codes = detector._native ? await detector.detect(video) : await detectAny(video);
+        loopN = (loopN + 1) % 3;
+        let codes = await detector.detect(video).catch(() => []);
+        if ((!codes || !codes.length) && loopN === 0) codes = await detectAny(video); // a cada 3 tentativas, também recortes e imagem reduzida
         if (codes && codes.length) {
           const p = pickCode(codes), v = p && p.v;
           if (v && !(v === lastCode && Date.now() - lastCodeAt < 4000)) {
