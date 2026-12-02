@@ -292,7 +292,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const DATA_VERSION = 3; // muda quando o formato das tabelas do servidor muda
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
@@ -624,6 +624,7 @@ async function handleCode(raw, frame, format, bbox) {
   lastCode = raw; lastCodeAt = now;
   const digits = String(raw).replace(/\D/g, '');
   if (!digits) { toast('Código sem números: ' + raw); return; }
+  if (!S.items.length || !S.serverMap.size) { lastCode = ''; toast('Carregando a planilha, aguarde uns segundos e leia de novo…', 3500); beep(false); return; }
   // 1) tabela código do exemplar → nº patrimônio (sistema da biblioteca)
   const mapped = S.map.get(normNum(digits)) || S.serverMap.get(normNum(digits));
   if (mapped) {
@@ -699,7 +700,7 @@ async function bookFlow(code, frame, bbox) {
   camMsg('');
   lastCode = String(code); lastCodeAt = Date.now() - 1500;
   if (res && res.item) return showItem(res.item, { via: 'ocr', code, autoOk: true });
-  pend(code, 'Livro fora da tabela do Pergamum e N. Pat. não lido', ((res && res.text) || '').replace(/\s+/g, ' ').trim().slice(0, 200));
+  pend(code, 'Livro fora da tabela do Pergamum e N. Pat. não lido', 'Código de barras ' + code + '. Buscar pelo título no Pergamum (Circulação › Consulta › Exemplar).');
   showMissing(code, { kind: 'book', reason: res && res.reason, cands: res && res.cands, text: res && res.text, img: res && res.img ? res.img.toDataURL('image/jpeg', .7) : '' });
 }
 
