@@ -293,7 +293,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.7.2';
+const VERSION = '1.7.3';
 const DATA_VERSION = 3; // muda quando o formato das tabelas do servidor muda
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
@@ -525,7 +525,11 @@ function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.c
 
 /* ---------------- Cartão do item ---------------- */
 let current = null; // {it, via, code, sp, auto}
+let lastShown = { it: null, t: 0 };
 function showItem(it, ctx = {}) {
+  const now = Date.now();
+  if (ctx.via !== 'manual' && lastShown.it === it && now - lastShown.t < 6000 && current && current.it === it) { lastShown.t = now; return; } // mesmo livro de novo: ignora
+  lastShown = { it, t: now };
   current = Object.assign({ it }, ctx);
   const was = it.st;
   if (ctx.autoOk && S.opts.auto && (!it.st || it.st === 'NL')) {
@@ -674,7 +678,10 @@ function titleCandidates(title, author) {
   c.sort((a, b) => (!!a.st - !!b.st) || (isLib(b) - isLib(a)));
   return c;
 }
+let lastTitle = { code: '', t: 0 };
 function titleFlow(code) {
+  if (lastTitle.code === code && Date.now() - lastTitle.t < 6000 && current) { lastTitle.t = Date.now(); return; }
+  lastTitle = { code, t: Date.now() };
   const { title, author, oldPat, modo, chamada } = titleInfo(code);
   const existing = S.items.find(it => it.code === code);
   if (existing) return showItem(existing, { via: 'map', code, autoOk: false });
@@ -867,6 +874,7 @@ async function ocrFind(frame, exclude, bbox) {
 
 /* ---------------- Câmera e leitor ---------------- */
 let stream = null, track = null, detector = null, loopOn = false, torchOn = false, loopN = 0, scanMs = 0;
+const recentCodes = new Map(); let cand39 = { v: '', t: 0 };
 let cropCv = null;
 function reticleCrop() { // área da mira, em no máximo 960 px de largura
   const w = video.videoWidth, h = video.videoHeight; if (!w) return null;
@@ -982,12 +990,16 @@ async function scanLoop() {
         scanMs = scanMs ? scanMs * .8 + dt * .2 : dt; // média móvel do tempo de leitura
         if ((!codes || !codes.length) && loopN === 0) codes = await detectAny(video, true); // de vez em quando, também recortes e imagem reduzida
         if (codes && codes.length) {
-          const p = pickCode(codes), v = p && p.v;
-          if (v && !(v === lastCode && Date.now() - lastCodeAt < 4000)) {
+          const p = pickCode(codes), v = p && p.v, now = Date.now();
+          for (const [k, t] of recentCodes) if (now - t > 5000) recentCodes.delete(k);
+          let ok = v && !recentCodes.has(v) && !(v === lastCode && now - lastCodeAt < 4000);
+          if (ok && p.format === 'code_39' && !(v === cand39.v && now - cand39.t < 1500)) { cand39 = { v, t: now }; ok = false; } // confirma na próxima leitura
+          if (ok) {
+            recentCodes.set(v, now); cand39 = { v: '', t: 0 };
             $('#reticle').classList.add('hit'); setTimeout(() => $('#reticle').classList.remove('hit'), 400);
             const frame = grabFrame();
             await handleCode(v, frame, p.format, p.bbox);
-            await sleep(700);
+            await sleep(1000);
           }
         }
       } catch (e) {}
