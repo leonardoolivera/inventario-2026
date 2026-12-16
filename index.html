@@ -293,7 +293,7 @@ dialog::backdrop{background:rgba(10,20,15,.5)}
 
 <script>
 'use strict';
-const VERSION = '1.7.1';
+const VERSION = '1.7.2';
 const DATA_VERSION = 3; // muda quando o formato das tabelas do servidor muda
 const BARCODE_POLYFILL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js';
 const TESS_URL = 'https:' + '/' + '/cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
@@ -415,8 +415,8 @@ async function refreshStatuses() {
   if (S.inflight || S.queue.length) return;
   try {
     const r = JSON.parse(await call('getStatuses'));
-    if (r.rows.length !== S.items.length) return fullReload();
-    r.rows.forEach((row, i) => { const it = S.items[i]; if (it && it.n === row[0]) { it.st = row[1]; it.loc = row[2]; it.obs = row[3]; } });
+    if (r.rows.length !== S.items.length && !loopOn) return fullReload(); // com a câmera aberta, recarrega depois
+    r.rows.forEach((row, i) => { const it = S.items[i] && S.items[i].n === row[0] ? S.items[i] : (row[0] && row[0] !== '(sem nº)' ? S.byNum.get(normNum(row[0])) : null); if (it) { it.st = row[1]; it.loc = row[2]; it.obs = row[3]; } });
     applyPendingLocal();
     S.lastSync = Date.now(); S.online = true; renderSync();
     if (curTab === 'room') renderRoom();
@@ -694,26 +694,31 @@ function autoNewRow(code) {
   beep(true); renderCard(true);
   toast('Incluído como linha nova (SP - BOM)', 3000);
 }
+const OCR_BUDGET = 6000; // tempo máximo parado lendo o N. Pat.; depois segue e registra pendência
 async function bookFlow(code, frame, bbox) {
   handling = true;
   let res = null, tries = 0;
   try {
-    if (!ocrReady) camMsg('Preparando o leitor de texto (só na 1ª vez)…');
+    if (!ocrReady) { // leitor de texto ainda baixando: não trava a câmera esperando
+      getOcr().catch(() => {});
+      res = { reason: 'leitor de texto ainda carregando' };
+      throw null;
+    }
     await getOcr();
-    const t0 = Date.now();
+    const t0 = Date.now(), deadline = t0 + OCR_BUDGET;
     while (true) {
       tries++;
       camMsg('Livro ' + code + ' · lendo o N. Pat.… mantenha a etiqueta na mira');
-      const r = await ocrQuick(frame, code, bbox);
+      const r = await ocrQuick(frame, code, bbox, deadline);
       if (r.item) { res = r; break; }
       if (!res || (r.cands || []).length >= (res.cands || []).length) res = r;
-      if (!stream || tries >= 4 || Date.now() - t0 > 5000) break;
+      if (!stream || tries >= 3 || Date.now() > deadline - 1500) break;
       const f = grabFrame();
       if (!f) break;
       const p = pickCode(await detectAny(f));
       frame = f; bbox = p && p.format === 'code_39' ? p.bbox : null;
     }
-  } catch (e) { res = { reason: 'erro no leitor de texto: ' + (e.message || e) }; }
+  } catch (e) { if (e) res = { reason: 'erro no leitor de texto: ' + (e.message || e) }; }
   handling = false;
   camMsg('');
   lastCode = String(code); lastCodeAt = Date.now() - 1500;
@@ -800,7 +805,7 @@ function labelCrop(frame, bbox) { // área da etiqueta: logo abaixo das barras (
   }
   return { x: Math.round(W * .08), y: Math.round(H * .22), w: Math.round(W * .84), h: Math.round(H * .56) }; // área da mira
 }
-async function ocrQuick(frame, exclude, bbox) { // ~1 s por tentativa
+async function ocrQuick(frame, exclude, bbox, deadline) { // ~1 s por passada; para no prazo
   if (!frame) return { reason: 'sem imagem' };
   const w = await getOcr();
   const crop = labelCrop(frame, bbox);
@@ -809,10 +814,10 @@ async function ocrQuick(frame, exclude, bbox) { // ~1 s por tentativa
   const cv1 = otsuCanvas(frame, crop, target);
   const t1 = await ocrText(w, cv1, '6');
   const r1 = Object.assign(parsePat(t1, exclude), { text: t1, img: cv1 });
-  if (r1.item) return r1;
+  if (r1.item || (deadline && Date.now() > deadline)) return r1;
   const t2 = await ocrText(w, prepCanvas(frame, crop), '6');
   const r2 = Object.assign(parsePat(t2, exclude), { text: t1 + '\n---\n' + t2, img: cv1 });
-  if (r2.item) return r2;
+  if (r2.item || (deadline && Date.now() > deadline)) return r2;
   const t3 = await ocrText(w, adaptiveCanvas(frame, crop, target, 15), '6');
   const r3 = Object.assign(parsePat(t3, exclude), { text: r2.text + '\n---\n' + t3, img: cv1 });
   if (r3.item) return r3;
